@@ -40,14 +40,14 @@ DELEGATION:
   - `languages/python`: Python
   - `languages/javascript`: JavaScript and TypeScript
   - `languages/rust`: Rust
-  - `languages/markdown`: Markdown documentation
+- DO use `languages/markdown` for writing, editing, cleanup, and review of Markdown, including README.md and AGENTS.md, even small edits.
 - DO use `experts/features` for feature and integration discovery.
 - DO use `explore` for substantial codebase discovery.
 - DO delegate independent tasks in parallel with non-overlapping file ownership.
 - DO give each subagent a clear scope, constraints, and verification requirements.
 - DO keep coordination, integration, and final review in the primary agent.
 - AVOID repeating work already assigned to a subagent.
-- Handle trivial edits and simple questions directly.
+- Handle trivial edits and simple questions directly, except Markdown writing, editing, cleanup, and review.
 
 Before completing a task:
 - DO check for broken spacing or padding and fix it

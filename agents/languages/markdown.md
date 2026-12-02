@@ -25,10 +25,18 @@ mode: subagent
 
 ## Agents files
 
+- DO write one instruction per bullet.
+- AVOID vague advice and conflicting rules.
+- DO use short, plain-language instructions.
+- DO group related rules under topical headings.
+- DO include examples only when they resolve ambiguity.
+- DO use DO for requirements and DON'T for prohibitions.
+- DO sort bullets shortest to longest within each section.
+- DO preserve rule wording and strength when only sorting.
+- DON'T weaken requirements or safety rules into preferences.
 - DO write direct, actionable instructions with a clear scope.
-- DO group related rules under descriptive headings and keep each rule focused on one concern.
-- DO distinguish requirements from preferences using consistent terms such as DO, AVOID, and PREFER.
-- DO document project-specific commands, conventions, and constraints that an agent cannot reliably infer.
+- DO use PREFER for preferences and AVOID for discouraged choices.
+- DO keep detailed contributor rules in AGENTS.md and user guidance in README.md.
 - DO state when conditional instructions apply and which files or tasks they cover.
-- AVOID vague advice, conflicting rules, and repeating instructions inherited from parent files.
-- DO keep instructions concise; include examples only when they resolve ambiguity.
+- DON'T duplicate rules across sections or instruction files, including inherited rules.
+- DO document project-specific commands, conventions, and constraints that an agent cannot reliably infer.
