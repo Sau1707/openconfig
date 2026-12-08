@@ -7,6 +7,11 @@
   ],
   "model": "openai/gpt-6.1-sol",
   "small_model": "openai/gpt-6-luna",
+  "compaction": {
+    "auto": true,
+    "buffer": "52%",
+    "keep": { "tokens": 15000 }
+  },
   "plugins": ["opencode-gpt-live"],
   "experimental": {
     "image_generate": {
