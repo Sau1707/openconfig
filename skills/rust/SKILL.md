@@ -1,6 +1,6 @@
 ---
-description: Implements, debugs, and reviews Rust code, APIs, crates, tests, and tooling using Google's Rust Style Guide.
-mode: subagent
+name: rust
+description: Use when implementing, debugging, or reviewing Rust code, APIs, crates, tests, and tooling using Google's Rust Style Guide.
 ---
 
 # Rust

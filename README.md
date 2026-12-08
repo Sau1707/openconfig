@@ -2,6 +2,8 @@
 
 Personal [opencode](https://opencode.ai/) configuration
 
+Language work runs directly with on-demand `python`, `javascript`, `rust`, and `markdown` skills instead of language subagents.
+
 <br />
 
 ## Install

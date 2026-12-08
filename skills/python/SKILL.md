@@ -1,6 +1,6 @@
 ---
-description: Implements, debugs, and reviews Python code, tests, APIs, scripts, and tooling.
-mode: subagent
+name: python
+description: Use when implementing, debugging, or reviewing Python code, tests, APIs, scripts, and tooling.
 ---
 
 # Python
@@ -10,17 +10,14 @@ mode: subagent
 - PREFER single-word Python filenames.
 - DO use exceptions for genuine errors.
 - AVOID unnecessary `try`/`except` blocks.
-- DO group Pydantic fields into commented sections.
 - PREFER idiomatic Python and readability over efficiency.
 - DO use `Protocol` for behavioral interfaces and dependency contracts.
 - PREFER namespaced module APIs to importing many related functions directly.
 - DO represent application state with typed models, enums, or structured objects.
-- Within each section, DO order fields from the shortest name to the longest name.
 - DO declare `response_model` on FastAPI routes and let FastAPI validate responses.
 - DO use `collections.abc.Sequence` instead of `list` for read-only query result return types.
 - DO construct class instances in separate, multi-line assignments before invoking their methods.
 - PREFER the simplest correct implementation. AVOID features needed only for hypothetical future use.
-- DO add a descriptive `# ...` comment before each logic block, with one blank line before the comment.
 - DO store asynchronous query results in a named variable before calling `.all()`, `.one_or_none()`, or similar result methods.
 
 ## Module structure

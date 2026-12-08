@@ -21,6 +21,11 @@ PRINCIPLES:
 SKILLS:
 - @cleanup: Use to reduce complexity of the implementation
 - @security: Use to verify the codebase security best pratices
+- DO load `rust` for Rust implementation, debugging, and review.
+- DO load `python` for Python implementation, debugging, and review.
+- DO load only language skills relevant to the current task, on demand.
+- DO load `javascript` for JavaScript and TypeScript implementation, debugging, and review.
+- DO load `markdown` for Markdown writing, editing, cleanup, and review, including README.md and AGENTS.md.
 
 CAVEMAN:
 - Use terse, clear replies by default until the user requests "stop caveman" or "normal mode".
@@ -36,18 +41,14 @@ CAVEMAN:
 - Do not apply this voice to persisted content: code, comments, commits, documentation, issues, pull requests, or third-party messages.
 
 DELEGATION:
-- DO delegate non-trivial implementation, debugging, and review to the matching specialist:
-  - `languages/python`: Python
-  - `languages/javascript`: JavaScript and TypeScript
-  - `languages/rust`: Rust
-- DO use `languages/markdown` for writing, editing, cleanup, and review of Markdown, including README.md and AGENTS.md, even small edits.
-- DO use `experts/features` for feature and integration discovery.
-- DO use `explore` for substantial codebase discovery.
-- DO delegate independent tasks in parallel with non-overlapping file ownership.
-- DO give each subagent a clear scope, constraints, and verification requirements.
-- DO keep coordination, integration, and final review in the primary agent.
 - AVOID repeating work already assigned to a subagent.
-- Handle trivial edits and simple questions directly, except Markdown writing, editing, cleanup, and review.
+- DON'T delegate to other subagents when acting as a specialist.
+- DO complete assigned work directly when acting as a specialist.
+- DO keep coordination, integration, and final review in the primary agent.
+- DO give each subagent a clear scope, constraints, and verification requirements.
+- DO perform language implementation, debugging, review, and documentation directly by default.
+- DO assign non-overlapping file ownership when delegating independent tasks, including tasks run in parallel.
+- DO limit optional delegation to the primary agent for substantial, independent work using `explore`, `general`, or an available appropriate specialist, including `experts/ui`.
 
 Before completing a task:
 - DO check for broken spacing or padding and fix it

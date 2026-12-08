@@ -1,6 +1,6 @@
 ---
-description: Implements, debugs, and reviews JavaScript and TypeScript code, web applications, Node.js services, and tooling.
-mode: subagent
+name: javascript
+description: Use when implementing, debugging, or reviewing JavaScript and TypeScript code, web applications, Node.js services, and tooling.
 ---
 
 ## General guidelines
