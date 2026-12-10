@@ -12,19 +12,9 @@
     "buffer": "52%",
     "keep": { "tokens": 15000 }
   },
-  "plugins": ["opencode-gpt-live"],
-  "experimental": {
-    "image_generate": {
-      "model": "openai/gpt-image-2"
-    }
-  },
   "providers": {
     "openai": {
       "models": {
-        "gpt-image-2": {
-          "type": "image",
-          "package": "@opencode/ai/providers/openai/images"
-        },
         "gpt-6.1-sol": {
           "settings": {
             "reasoningEffort": "medium"
