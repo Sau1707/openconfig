@@ -5,28 +5,16 @@
     { "action": "provider.use", "resource": "openai", "effect": "allow" },
     { "action": "provider.use", "resource": "opencode", "effect": "allow" }
   ],
-  "model": "openai/gpt-6.1-sol",
   "small_model": "openai/gpt-6-luna",
   "compaction": {
     "auto": true,
     "buffer": "52%",
     "keep": { "tokens": 15000 }
   },
-  "providers": {
-    "openai": {
-      "models": {
-        "gpt-6.1-sol": {
-          "settings": {
-            "reasoningEffort": "medium"
-          }
-        },
-        "gpt-6-luna": {
-          "settings": {
-            "reasoningEffort": "medium"
-          }
-        }
-      }
-    }
+  "agents": {
+    "general": { "model": "openai/gpt-6.1-sol#medium" },
+    "explore": { "model": "openai/gpt-6.1-sol#medium" },
+    "experts/ui": { "model": "openai/gpt-6.1-sol#medium" }
   },
   "autoupdate": true,
   "share": "disabled",
