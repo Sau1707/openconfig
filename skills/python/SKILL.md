@@ -77,7 +77,12 @@ PREFER the usage of:
 
 ## Ruff rules
 
+- Keep sequential steps together. Extract helpers for reuse or a distinct responsibility, not just to satisfy complexity limits.
+- In `pyproject.toml`, keep shared defaults between the markers below. Preserve project-specific settings outside the block when updating it.
+- Never redeclare a TOML table or key. If a project already customizes a shared table, preserve its settings and flag the conflict.
+
 ```toml
+# BEGIN openconfig:ruff
 [tool.ruff]
 line-length = 140
 
@@ -89,10 +94,24 @@ ignore = [
     "missing-copyright-notice", "undocumented-public-module", "undocumented-public-package",
 ]
 
+[tool.ruff.lint.per-file-ignores]
+# Intentional: pytest rewrites assert statements to show detailed failures.
+"tests/**/test_*.py" = ["assert"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 15
+
+[tool.ruff.lint.pylint]
+max-branches = 18
+max-statements = 75
+max-locals = 20
+max-returns = 8
+
 [tool.ruff.lint.flake8-tidy-imports]
 ban-relative-imports = "all"
 
 [tool.ruff.lint.isort]
 no-sections = true
 length-sort = true
+# END openconfig:ruff
 ```
