@@ -95,8 +95,8 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# Intentional: pytest rewrites assert statements to show detailed failures.
-"tests/**/test_*.py" = ["assert"]
+# Pytest rewrites assertions for detailed failures. Keep expected numbers inline.
+"tests/**/test_*.py" = ["assert", "magic-value-comparison"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 15
