@@ -26,8 +26,7 @@ plugin.
 - One concern per file. Number the files to set their order, leaving room between numbers is fine.
 - Use `<!-- comments -->` for notes to other contributors; they never reach the model.
 - Prompts are read at the start of every call. Edit a file, start a new call, and the change is live; no restart.
-- The voice agent can only use the tools registered in `src/server/index.ts`. `test/prompt.test.ts` fails if the
-  prompt names a `gptlive_*` tool that does not exist.
+- The voice agent can only use the tools registered in `src/server/index.ts`.
 - Keep GPT-Live's prompt short and spoken in tone; it steers a live conversation.
 
 ## Replacing a prompt
@@ -39,7 +38,7 @@ the project, and `~` expands to the home directory:
 {
   "plugins": [
     {
-      "package": "opencode-gpt-live",
+      "package": "./plugins/opencode-gpt-live",
       "options": {
         "prompts": { "gptLive": "~/.config/opencode/voice/gpt-live", "voiceAgent": ".opencode/voice-agent.md" },
       },

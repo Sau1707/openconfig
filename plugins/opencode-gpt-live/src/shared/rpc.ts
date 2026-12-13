@@ -6,12 +6,6 @@ function define<const D extends Rpc.PortableDefinition>(definition: D): D {
   return definition
 }
 
-export const CallState = z.enum(["connecting", "live", "closed", "error"])
-export type CallState = z.infer<typeof CallState>
-
-export const TaskStatus = z.enum(["queued", "running", "done", "failed", "cancelled"])
-export type TaskStatus = z.infer<typeof TaskStatus>
-
 /**
  * Contract between the terminal plugin (audio, UI) and the server plugin
  * (ChatGPT credentials, GPT-Live control channel, OpenCode session bridge).
@@ -27,7 +21,6 @@ export const GptLive = define({
       output: z.object({
         callID: z.string(),
         sdp: z.string(),
-        model: z.string(),
         voice: z.string(),
         voiceSessionID: z.string(),
         /** 1 for the first call in this voice session. */
@@ -37,7 +30,6 @@ export const GptLive = define({
       }),
       errors: {
         not_signed_in: z.object({ reason: z.string() }),
-        busy: z.object({ callID: z.string() }),
         rejected: z.object({ status: z.number() }),
       },
     },
@@ -69,17 +61,14 @@ export const GptLive = define({
     state: {
       schema: z.object({
         callID: z.string(),
-        state: CallState,
+        state: z.enum(["live", "closed", "error"]),
         message: z.string().optional(),
       }),
     },
-    task: {
+    queue: {
       schema: z.object({
         callID: z.string(),
-        taskID: z.string(),
-        text: z.string(),
-        status: TaskStatus,
-        detail: z.string().optional(),
+        count: z.number(),
       }),
     },
     activity: {

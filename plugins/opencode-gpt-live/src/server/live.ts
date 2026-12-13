@@ -111,13 +111,10 @@ export async function createCall(input: {
 }
 
 export type LiveEvent =
-  | { kind: "started" }
-  | { kind: "transcript"; role: "user" | "assistant"; text: string; final: boolean }
+  | { kind: "turn"; role: "user" | "assistant"; text: string }
   | { kind: "delegation"; id: string; text: string }
-  | { kind: "speech-cleared" }
   | { kind: "closed"; reason?: string }
-  | { kind: "error"; message: string; fatal: boolean }
-  | { kind: "other"; type: string }
+  | { kind: "error"; message: string }
 
 type Json = Record<string, unknown>
 
@@ -140,37 +137,18 @@ export function parseEvent(payload: string): LiveEvent | undefined {
   } catch {
     return undefined
   }
-  if (!event || typeof event.type !== "string") return undefined
-  const type = event.type
-  switch (type) {
-    case "session.started":
-      return { kind: "started" }
-    case "input_transcript.added":
-    case "output_transcript.added": {
-      const text = record(event.item)?.text
-      if (typeof text !== "string") return { kind: "other", type }
-      return { kind: "transcript", role: type.startsWith("input") ? "user" : "assistant", text, final: false }
-    }
-    case "session.input_transcript.delta":
-    case "session.output_transcript.delta": {
-      if (typeof event.delta !== "string") return { kind: "other", type }
-      return {
-        kind: "transcript",
-        role: type.includes("input") ? "user" : "assistant",
-        text: event.delta,
-        final: false,
-      }
-    }
+  if (!event) return
+  switch (event.type) {
     case "turn.done": {
       const turn = record(event.turn)
-      if ((turn?.role !== "user" && turn?.role !== "assistant") || typeof turn.transcript !== "string")
-        return { kind: "other", type }
-      return { kind: "transcript", role: turn.role, text: turn.transcript, final: true }
+      if ((turn?.role !== "user" && turn?.role !== "assistant") || typeof turn.transcript !== "string") return
+      const text = turn.transcript.trim()
+      if (text) return { kind: "turn", role: turn.role, text }
+      return
     }
     case "delegation.created": {
       const item = record(event.item)
-      if (!item || item.type !== "delegation" || item.target !== "client" || typeof item.id !== "string")
-        return { kind: "other", type }
+      if (item?.type !== "delegation" || item.target !== "client" || typeof item.id !== "string") return
       const content = Array.isArray(item.content) ? item.content : []
       const text = content
         .map(record)
@@ -179,20 +157,10 @@ export function parseEvent(payload: string): LiveEvent | undefined {
         .join("")
       return { kind: "delegation", id: item.id, text }
     }
-    case "output_audio_buffer.cleared":
-      return { kind: "speech-cleared" }
     case "session.closed":
       return { kind: "closed", reason: typeof event.reason === "string" ? event.reason : undefined }
-    case "error": {
-      const error = record(event.error)
-      const status = event.status ?? error?.status
-      const code = String(event.code ?? error?.code ?? "").toLowerCase()
-      const fatal =
-        status === 401 || ["authentication_error", "invalid_token", "token_expired", "invalid_api_key"].includes(code)
-      return { kind: "error", message: errorMessage(event), fatal }
-    }
-    default:
-      return { kind: "other", type }
+    case "error":
+      return { kind: "error", message: errorMessage(event) }
   }
 }
 

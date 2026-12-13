@@ -30,7 +30,6 @@ interface Call {
   voiceSessionID: string
   prompt: string
   bridge?: Bridge
-  sideband?: Sideband
   /** Last heartbeat from the window that owns the call. */
   seenAt: number
   end(reason?: string): void
@@ -240,25 +239,16 @@ export default Plugin.define({
 
         const linkKey = `link/${input.sessionID}`
         let link = (await ctx.storage.get(linkKey)) as Link | undefined
-        let voiceTitle = link
-          ? (
-              (await ctx.session.get({ sessionID: link.voiceSessionID as never }).catch(() => undefined)) as
-                | { title?: string }
-                | undefined
-            )?.title
-          : undefined
-        if (!link || voiceTitle === undefined) {
-          voiceTitle = `Voice · ${mainTitle ?? "session"}`
+        if (!link || !(await ctx.session.get({ sessionID: link.voiceSessionID as never }).catch(() => undefined))) {
           const created = await ctx.session.create({
-            title: voiceTitle,
+            title: `Voice · ${mainTitle ?? "session"}`,
             ...(voiceModel ? { model: voiceModel as never } : {}),
             metadata: { gptLive: { role: "voice", mainSessionID: input.sessionID } },
           })
           link = { voiceSessionID: created.id, calls: 0 }
         }
         link = { ...link, calls: link.calls + 1 }
-        await ctx.storage.set(linkKey, { ...link })
-        const voiceSession = { id: link.voiceSessionID }
+        await ctx.storage.set(linkKey, link)
         const turnsKey = `turns/${link.voiceSessionID}`
         const previous = (((await ctx.storage.get(turnsKey)) as HistoryEntry[] | undefined) ?? []).slice(-TURNS_KEPT)
         // Prompts are read per call, so edits to them apply to the next call.
@@ -309,19 +299,13 @@ export default Plugin.define({
         const entry: Call = {
           callID: call.callID,
           sessionID: input.sessionID,
-          voiceSessionID: voiceSession.id,
+          voiceSessionID: link.voiceSessionID,
           prompt,
           seenAt: Date.now(),
-          end: (reason) => {
-            if (active !== entry) return
-            active = undefined
-            entry.bridge?.close()
-            entry.sideband?.close()
-            emitState("closed", reason)
-          },
+          end: (reason) => finish("closed", reason),
         }
         active = entry
-        const emitState = (state: "connecting" | "live" | "closed" | "error", message?: string) =>
+        const emitState = (state: "live" | "closed" | "error", message?: string) =>
           void registration.events.emit("state", defined({ callID: entry.callID, state, message }))
         const finish = (state: "closed" | "error", message?: string) => {
           if (active !== entry) return
@@ -329,7 +313,6 @@ export default Plugin.define({
           entry.bridge?.close()
           emitState(state, message)
         }
-        emitState("connecting")
 
         // Join the control channel in the background so the SDP answer returns immediately;
         // the helper's ICE negotiation runs in parallel.
@@ -340,13 +323,12 @@ export default Plugin.define({
             ids,
             version: pkg.version,
             onEvent: (event) => entry.bridge?.handle(event),
-            onClose: (reason) => finish("closed", reason),
+            onClose: entry.end,
           })
           if (active !== entry) {
             sideband.close()
             return
           }
-          entry.sideband = sideband
           const log = options.log === false ? undefined : new CallLog(entry.callID)
           log?.write({
             type: "start",
@@ -355,7 +337,7 @@ export default Plugin.define({
             voiceSessionID: entry.voiceSessionID,
             voice,
           })
-          let turns = previous.slice()
+          let turns = previous
           entry.bridge = new Bridge(
             ctx,
             entry.sessionID,
@@ -364,18 +346,12 @@ export default Plugin.define({
             {
               turn: (role, text) => {
                 turns = [...turns, { role, text }].slice(-TURNS_KEPT)
-                void ctx.storage
-                  .set(
-                    turnsKey,
-                    turns.map((turn) => ({ role: turn.role, text: turn.text })),
-                  )
-                  .catch(() => undefined)
+                void ctx.storage.set(turnsKey, turns).catch(() => undefined)
               },
-              task: (taskID, text, status, detail) =>
-                void registration.events.emit("task", defined({ callID: entry.callID, taskID, text, status, detail })),
+              queue: (count) => void registration.events.emit("queue", { callID: entry.callID, count }),
               activity: (scope, busy, label) =>
                 void registration.events.emit("activity", defined({ callID: entry.callID, scope, busy, label })),
-              closed: (reason) => finish("closed", reason),
+              closed: entry.end,
               error: (message) => {
                 log?.write({ type: "error", message })
                 emitState("error", message)
@@ -397,9 +373,8 @@ export default Plugin.define({
         return {
           callID: call.callID,
           sdp: call.sdp,
-          model: MODEL,
           voice,
-          voiceSessionID: voiceSession.id,
+          voiceSessionID: link.voiceSessionID,
           call: link.calls,
           notices: [...livePrompt.notices, ...agentPrompt.notices],
         }
@@ -427,7 +402,6 @@ export default Plugin.define({
     return async () => {
       clearInterval(reaper)
       active?.bridge?.close()
-      active?.sideband?.close()
       active = undefined
       await registration.dispose()
     }

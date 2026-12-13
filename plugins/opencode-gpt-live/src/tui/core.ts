@@ -6,13 +6,8 @@ import type * as OpenTUI from "@opentui/core"
 
 export type Core = typeof OpenTUI
 
-let module: Core | undefined
+export let core: Core
 
 export function useCore(value: Core) {
-  module = value
-}
-
-export function core(): Core {
-  if (!module) throw new Error("opencode-gpt-live: @opentui/core was not provided by the entry file")
-  return module
+  core = value
 }

@@ -1,76 +1,26 @@
 import type { Plugin } from "@opencode/plugin"
 
-import type { TaskStatus } from "../shared/rpc"
 import { clip, speakable } from "./context"
 import type { LiveEvent, Sideband } from "./live"
 import type { CallLog } from "./log"
 
 type Context = Plugin.Context
 
-export interface BridgeEvents {
-  task(taskID: string, text: string, status: TaskStatus, detail?: string): void
+interface BridgeEvents {
+  queue(count: number): void
   activity(scope: "voice" | "main", busy: boolean, label?: string): void
   closed(reason: string): void
   error(message: string): void
   /** The user asked (by voice) to hang up. */
   end(reason: string): void
   /** A finished conversation turn, for persistence across calls. */
-  turn?(role: "user" | "assistant", text: string): void
+  turn(role: "user" | "assistant", text: string): void
 }
 
 interface Task {
-  id: string
   text: string
   inboxID?: string
-  status: TaskStatus
-}
-
-export type TaskOutcome = "done" | "failed" | "cancelled" | "lost"
-
-export interface SpokenOutcome {
-  id: string
-  status: TaskStatus
-  detail?: string
-  spoken?: string
-}
-
-/** One outcome per still-open task. Pure: the caller applies the status. Queued tasks are included only when asked. */
-export function taskOutcomes(
-  tasks: readonly Task[],
-  outcome: TaskOutcome,
-  options: { error?: string; result?: string; cancelledByUser?: boolean; includeQueued?: boolean } = {},
-): SpokenOutcome[] {
-  const open = tasks.filter((task) => task.status === "running" || (options.includeQueued && task.status === "queued"))
-  return open.map((task) => {
-    const status: TaskStatus = outcome === "done" ? "done" : outcome === "cancelled" ? "cancelled" : "failed"
-    const label = clip(task.text, 120)
-    if (outcome === "done") {
-      return {
-        id: task.id,
-        status,
-        spoken: options.result
-          ? `Finished the task "${label}". Outcome: ${options.result}`
-          : `Finished the task "${label}".`,
-      }
-    }
-    if (outcome === "failed") {
-      const detail = clip(options.error ?? "unknown error", 300)
-      return { id: task.id, status, detail, spoken: `The task "${label}" failed: ${detail}` }
-    }
-    if (outcome === "lost") {
-      return {
-        id: task.id,
-        status,
-        detail: "event stream lost",
-        spoken: `Lost track of the task "${label}" when the OpenCode event stream disconnected. Its result is unknown.`,
-      }
-    }
-    return {
-      id: task.id,
-      status,
-      spoken: options.cancelledByUser ? undefined : `Work on "${label}" was stopped.`,
-    }
-  })
+  status: "queued" | "running"
 }
 
 const TOOL_LABELS: Record<string, string> = {
@@ -113,7 +63,7 @@ export function toolLabel(name: string) {
  * - the main session the call was started from, which only ever receives explicit tasks.
  */
 export class Bridge {
-  private readonly tasks = new Map<string, Task>()
+  private readonly tasks = new Set<Task>()
   private readonly voiceInbox = new Map<string, string>()
   private readonly abort = new AbortController()
   private currentDelegation: string | undefined
@@ -148,13 +98,11 @@ export class Bridge {
 
   handle(event: LiveEvent) {
     switch (event.kind) {
-      case "transcript":
-        if (event.final && event.text.trim()) {
-          this.turns.push({ role: event.role, text: event.text.trim() })
-          if (this.turns.length > 40) this.turns = this.turns.slice(-40)
-          this.log?.write({ type: "turn", role: event.role, text: event.text.trim() })
-          this.events.turn?.(event.role, event.text.trim())
-        }
+      case "turn":
+        this.turns.push({ role: event.role, text: event.text })
+        if (this.turns.length > 40) this.turns.shift()
+        this.log?.write({ type: "turn", role: event.role, text: event.text })
+        this.events.turn(event.role, event.text)
         return
       case "delegation":
         void this.toVoice(event.id, event.text).catch((error) =>
@@ -196,9 +144,9 @@ export class Bridge {
       throw new Error("The OpenCode event stream is gone, so this call can no longer report a result.")
     this.log?.write({ type: "task", delivery, text })
     const id = `task_${++this.taskCounter}`
-    const record: Task = { id, text, status: "queued" }
-    this.tasks.set(id, record)
-    this.events.task(id, text, "queued")
+    const record: Task = { text, status: "queued" }
+    this.tasks.add(record)
+    this.updateQueue()
     try {
       const entry = await this.ctx.session.prompt({
         sessionID: this.mainSessionID as never,
@@ -272,8 +220,8 @@ export class Bridge {
 
   /** Tool: describe what the main session is doing. */
   status(): string {
-    const queued = [...this.tasks.values()].filter((task) => task.status === "queued")
-    const running = [...this.tasks.values()].find((task) => task.status === "running")
+    const queued = [...this.tasks].filter((task) => task.status === "queued")
+    const running = [...this.tasks].find((task) => task.status === "running")
     const lines = [
       this.mainBusy
         ? `The main session is working${running ? ` on: ${clip(running.text, 200)}` : " on something the user typed"}.`
@@ -291,17 +239,15 @@ export class Bridge {
     const result = await this.ctx.session
       .interrupt({ sessionID: this.mainSessionID as never, resume: false })
       .catch(() => undefined)
-    for (const task of this.tasks.values()) {
-      if (task.status === "queued" || task.status === "running") this.setStatus(task, "cancelled")
-    }
+    this.tasks.clear()
+    this.updateQueue()
     return (result as { interrupted?: boolean } | undefined)?.interrupted
       ? "The main session stopped its current work."
       : "The main session was not running anything."
   }
 
-  private setStatus(task: Task, status: TaskStatus, detail?: string) {
-    task.status = status
-    this.events.task(task.id, task.text, status, detail)
+  private updateQueue() {
+    this.events.queue([...this.tasks].filter((task) => task.status === "queued").length)
   }
 
   private async watchSessions() {
@@ -325,7 +271,11 @@ export class Bridge {
     if (this.streamLost || this.closed) return
     this.streamLost = true
     this.events.error(`Lost the OpenCode event stream: ${reason}`)
-    this.applyOutcomes(taskOutcomes([...this.tasks.values()], "lost", { includeQueued: true }))
+    for (const task of this.tasks) {
+      this.announce(`Lost track of the task "${clip(task.text, 120)}" when the OpenCode event stream disconnected. Its result is unknown.`)
+    }
+    this.tasks.clear()
+    this.updateQueue()
     // Hang up only after GPT-Live has had time to say what happened, as endCall does.
     this.ending = true
     this.lostTimer = setTimeout(() => this.events.end(`Lost the OpenCode event stream: ${reason}`), 4_500)
@@ -384,15 +334,19 @@ export class Bridge {
         return
       }
       case "session.inbox.delivered": {
-        const task = [...this.tasks.values()].find((item) => item.inboxID === data.inboxID)
-        if (task && task.status === "queued") this.setStatus(task, "running")
+        const task = [...this.tasks].find((item) => item.inboxID === data.inboxID)
+        if (task?.status === "queued") {
+          task.status = "running"
+          this.updateQueue()
+        }
         return
       }
       case "session.inbox.cancelled": {
         // The user removed a waiting voice task (e.g. from the queued prompts list); it will never run.
-        const task = [...this.tasks.values()].find((item) => item.inboxID === data.inboxID)
-        if (!task || (task.status !== "queued" && task.status !== "running")) return
-        this.setStatus(task, "cancelled")
+        const task = [...this.tasks].find((item) => item.inboxID === data.inboxID)
+        if (!task) return
+        this.tasks.delete(task)
+        this.updateQueue()
         this.notifyVoice(`The task "${clip(task.text, 120)}" was removed from the queue before it ran.`)
         return
       }
@@ -426,8 +380,8 @@ export class Bridge {
 
   /** A task rejected before OpenCode delivered it still needs one spoken failure. */
   private failUnaccepted(task: Task, error: string) {
-    if (task.status !== "queued") return
-    this.setStatus(task, "failed", error)
+    if (task.status !== "queued" || !this.tasks.delete(task)) return
+    this.updateQueue()
     this.announce(`The task "${clip(task.text, 120)}" failed before it started: ${clip(error, 300)}`)
   }
 
@@ -437,30 +391,25 @@ export class Bridge {
    * run's result.
    */
   private promoteQueued() {
-    if ([...this.tasks.values()].some((task) => task.status === "running")) return
-    const next = [...this.tasks.values()].find((task) => task.status === "queued" && task.inboxID)
-    if (next) this.setStatus(next, "running")
+    if ([...this.tasks].some((task) => task.status === "running")) return
+    const next = [...this.tasks].find((task) => task.inboxID)
+    if (!next) return
+    next.status = "running"
+    this.updateQueue()
   }
 
   private finishMain(outcome: "done" | "failed" | "cancelled", error?: string) {
     this.mainBusy = false
     this.mainLabel = undefined
     this.events.activity("main", false)
-    this.applyOutcomes(
-      taskOutcomes([...this.tasks.values()], outcome, {
-        error,
-        result: speakable(this.mainText),
-        cancelledByUser: this.cancelRequested,
-      }),
-    )
-  }
-
-  private applyOutcomes(outcomes: readonly SpokenOutcome[]) {
-    for (const outcome of outcomes) {
-      const task = this.tasks.get(outcome.id)
-      if (!task || (task.status !== "queued" && task.status !== "running")) continue
-      this.setStatus(task, outcome.status, outcome.detail)
-      if (outcome.spoken) this.announce(outcome.spoken)
+    const result = speakable(this.mainText)
+    for (const task of this.tasks) {
+      if (task.status !== "running") continue
+      this.tasks.delete(task)
+      const label = clip(task.text, 120)
+      if (outcome === "done") this.announce(`Finished the task "${label}".${result ? ` Outcome: ${result}` : ""}`)
+      else if (outcome === "failed") this.announce(`The task "${label}" failed: ${clip(error ?? "unknown error", 300)}`)
+      else if (!this.cancelRequested) this.announce(`Work on "${label}" was stopped.`)
     }
   }
 

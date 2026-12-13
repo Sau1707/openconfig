@@ -7,24 +7,13 @@ import type { RGBA, Renderable } from "@opentui/core"
 
 import { AuraCanvas, type AuraPalette, type Rgb } from "./aura"
 import type { VoiceController } from "./controller"
-import { type Core, useCore as provideCore } from "./core"
+import { core } from "./core"
 import { debug, fallbackSurface, pickSurface, type Surface } from "./surface"
 import { duration, pulse, shimmer, spinner } from "./visuals"
 
 type Context = Plugin.Context
 type Theme = Context["theme"]
 
-/**
- * OpenCode maps `@opentui/core` to its own runtime copy only for imports in the plugin's
- * entry file. The entry passes the module in, so every renderable here belongs to the host.
- */
-export type { Core }
-let core: Core
-
-export function useCore(module: Core) {
-  core = module
-  provideCore(module)
-}
 type Chunk = { __isChunk: true; text: string; fg?: RGBA; bg?: RGBA; attributes?: number }
 
 function chunk(text: string, fg?: RGBA, options: { bg?: RGBA; bold?: boolean } = {}): Chunk {
@@ -105,15 +94,13 @@ function row(left: Chunk[], right: Chunk[], total: number) {
   return [...left, chunk(" ".repeat(gap)), ...right]
 }
 
-export interface View {
+interface View {
   readonly root: Renderable
   update(now: number): void
   /** True while the view needs frame-by-frame redraws. */
-  animating(now: number): boolean
+  animating(): boolean
   /** Preferred frame interval in milliseconds while animating (default 33). */
   interval?(): number
-  /** Hides anything drawn outside the renderable tree (e.g. herdr image layers). */
-  suspend?(): void
   /** Releases resources outside the renderable tree. */
   dispose?(): void
 }
@@ -243,7 +230,8 @@ const AURA_COLS = 24
  * violet while GPT-Live speaks, with a one-line caption underneath. Drawn as an image where
  * the terminal supports it, otherwise with half-block characters.
  */
-export function voiceAura(context: Context, voice: VoiceController, visible: () => boolean, layer: string): View {
+export function voiceAura(context: Context, voice: VoiceController, visible: () => boolean): View {
+  const layer = "gptlive-aura-sidebar"
   const renderer = context.renderer
   const root = new core.BoxRenderable(renderer, {
     flexDirection: "column",
@@ -270,12 +258,11 @@ export function voiceAura(context: Context, voice: VoiceController, visible: () 
 
   return {
     root,
-    animating: () => visible() && voice.active,
+    animating: visible,
     interval: () => surface.interval,
-    suspend: hide,
     dispose: () => surface.dispose(),
     update(now) {
-      if (!visible() || !voice.active) return hide()
+      if (!visible()) return hide()
       if (!root.visible) root.visible = true
       if (!surface.healthy()) {
         debug({ event: "surface-fallback", layer, from: surface.kind })
@@ -389,7 +376,7 @@ export class Frames {
   private period = 0
   private readonly stopListening: () => void
 
-  constructor(private readonly voice: VoiceController) {
+  constructor(voice: VoiceController) {
     this.stopListening = voice.onChange(() => this.tick())
   }
 
@@ -412,7 +399,7 @@ export class Frames {
       try {
         view.update(now)
         this.failures.delete(view)
-        if (view.animating(now)) {
+        if (view.animating()) {
           animating = true
           period = Math.min(period, view.interval?.() ?? 33)
         }

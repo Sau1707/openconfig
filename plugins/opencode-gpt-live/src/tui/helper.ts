@@ -11,12 +11,6 @@ import pkg from "../../package.json" with { type: "json" }
 export type HelperEvent = { type: string } & Record<string, unknown>
 
 const BINARY = process.platform === "win32" ? "gpt-live-host.exe" : "gpt-live-host"
-const ROOT = path.resolve(import.meta.dir, "../..")
-
-/** npm platform package that ships the prebuilt helper, e.g. opencode-gpt-live-darwin-arm64. */
-export function platformPackage(platform = process.platform, arch = process.arch) {
-  return `opencode-gpt-live-${platform}-${arch}`
-}
 
 function cacheDirectory() {
   const base =
@@ -28,36 +22,21 @@ function cacheDirectory() {
 }
 
 /** Locates an installed helper without touching the network. */
-export function findHelper(): string {
-  const found = locateHelper()
-  if (!found) {
-    throw new Error(
-      `The GPT-Live audio helper is not installed for ${process.platform}-${process.arch}. ` +
-        `Reinstall the plugin, or build it with "cargo build --release" in native/.`,
-    )
-  }
-  return found
-}
-
-export function locateHelper(): string | undefined {
+function locateHelper(): string | undefined {
   const candidates: string[] = []
   if (process.env.GPT_LIVE_HOST) candidates.push(process.env.GPT_LIVE_HOST)
   try {
-    const require = createRequire(path.join(ROOT, "package.json"))
-    const manifest = require.resolve(`${platformPackage()}/package.json`)
+    const require = createRequire(import.meta.url)
+    const manifest = require.resolve(`opencode-gpt-live-${process.platform}-${process.arch}/package.json`)
     candidates.push(path.join(path.dirname(manifest), "bin", BINARY))
   } catch {
     // Optional dependency not installed for this platform.
   }
   candidates.push(path.join(cacheDirectory(), BINARY))
-  candidates.push(path.join(ROOT, "native", "target", "release", BINARY))
   return candidates.find((candidate) => existsSync(candidate))
 }
 
-/**
- * Downloads the helper for this platform from the matching GitHub release when neither the
- * optional platform package nor a local build is present, verifying its SHA-256 checksum.
- */
+/** Verify the release checksum before running a downloaded helper. */
 export async function ensureHelper(onProgress?: (message: string) => void): Promise<string> {
   const existing = locateHelper()
   if (existing) return existing

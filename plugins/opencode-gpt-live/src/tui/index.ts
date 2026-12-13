@@ -1,7 +1,8 @@
 import type { Plugin as PluginNamespace } from "@opencode/plugin/tui"
 
 import { VoiceController } from "./controller"
-import { Frames, footerBadge, useCore, voiceAura, voiceStrip, type Core } from "./ui"
+import { useCore, type Core } from "./core"
+import { Frames, footerBadge, voiceAura, voiceStrip } from "./ui"
 
 type Context = PluginNamespace.Context
 
@@ -122,8 +123,7 @@ export function createTuiPlugin(module: Core): PluginNamespace.Definition {
         }),
         context.ui.slot({
           prepend: "sidebar.content",
-          render: (input) =>
-            frames.mount(voiceAura(context, voice, () => voice.owns(input.sessionID), "gptlive-aura-sidebar")),
+          render: (input) => frames.mount(voiceAura(context, voice, () => voice.owns(input.sessionID))),
         }),
         context.ui.slot({
           append: "prompt.footer.status",

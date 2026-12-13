@@ -1,5 +1,6 @@
 {
   "name": "opencode-gpt-live",
+  "private": true,
   "version": "0.2.0",
   "description": "Talk to OpenCode out loud: real-time GPT-Live voice calls on your ChatGPT subscription",
   "keywords": [
@@ -21,46 +22,24 @@
     "type": "git",
     "url": "git+https://github.com/malhashemi/opencode-gpt-live.git"
   },
-  "files": [
-    "index.ts",
-    "tui.ts",
-    "src",
-    "README.md",
-    "LICENSE",
-    "NOTICE",
-    "CHANGELOG.md"
-  ],
   "type": "module",
   "exports": {
     ".": "./index.ts",
     "./tui": "./tui.ts",
     "./rpc": "./src/shared/rpc.ts"
   },
-  "publishConfig": {
-    "access": "public",
-    "provenance": true
-  },
   "scripts": {
-    "check": "bun run format:check && bun run lint && bun run typecheck && bun test",
-    "format": "oxfmt",
-    "format:check": "oxfmt --check",
+    "check": "bun run lint && bun run typecheck",
     "lint": "oxlint --deny-warnings",
-    "lint:fix": "oxlint --fix",
-    "typecheck": "tsc --noEmit",
-    "test": "bun test",
-    "build:native": "cargo build --release --manifest-path native/Cargo.toml",
-    "e2e": "bun scripts/e2e-call.ts"
+    "typecheck": "tsc --noEmit --skipLibCheck --module preserve --target esnext --allowImportingTsExtensions --strict --noUnusedLocals --noUnusedParameters index.ts tui.ts"
   },
   "dependencies": {
     "@opencode/plugin": "^2.0.14",
     "zod": "4.1.8"
   },
   "devDependencies": {
-    "@opencode/client": "2.0.14",
-    "@opencode/theme": "2.0.14",
     "@opentui/core": "0.5.12",
     "@types/bun": "latest",
-    "oxfmt": "0.70.0",
     "oxlint": "1.85.0",
     "typescript": "^5.9.0"
   },

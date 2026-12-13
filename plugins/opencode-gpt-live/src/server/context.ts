@@ -3,7 +3,7 @@ const BACKGROUND_MAX_BYTES = 6_000
 const BACKGROUND_MAX_ENTRIES = 12
 const ENTRY_MAX_CHARS = 700
 
-export interface HistoryEntry {
+export type HistoryEntry = {
   role: "user" | "assistant"
   text: string
 }

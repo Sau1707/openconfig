@@ -3,7 +3,7 @@
  * so it can be unit-tested and rendered by any component.
  */
 
-export const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const
+const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const
 
 export type Phase = "idle" | "connecting" | "live" | "closing" | "error"
 
@@ -21,8 +21,8 @@ export function shimmer(length: number, time: number, speed = 28, spread = 4) {
   })
 }
 
-export function spinner(time: number, frames: readonly string[] = SPINNER, interval = 80) {
-  return frames[Math.floor(time / interval) % frames.length]
+export function spinner(time: number) {
+  return SPINNER[Math.floor(time / 80) % SPINNER.length]
 }
 
 /** 0..1 pulse for breathing indicators. */

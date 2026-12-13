@@ -14,7 +14,6 @@ export interface VoiceState {
   voiceSessionID?: string
   location?: Location
   voice?: string
-  model?: string
   call?: number
   muted: boolean
   startedAt: number
@@ -24,7 +23,6 @@ export interface VoiceState {
   voiceActivity?: string
   mainActivity?: string
   queued: number
-  error?: string
 }
 
 const initial = (): VoiceState => ({
@@ -43,9 +41,8 @@ const initial = (): VoiceState => ({
  * listeners, so the UI does not depend on sharing OpenCode's reactive runtime.
  */
 export class VoiceController {
-  readonly state: VoiceState = initial()
+  state: VoiceState = initial()
   private readonly listeners = new Set<() => void>()
-  private readonly queued = new Set<string>()
   private helper: HelperProcess | undefined
   private readonly unsubscribe: Array<() => void> = []
   private starting = false
@@ -94,12 +91,8 @@ export class VoiceController {
         if (state === "error" && message) this.context.ui.toast.show({ title: "GPT-Live", message, variant: "error" })
         if (state === "closed") void this.teardown(undefined, message && message !== "closed" ? message : undefined)
       }),
-      rpc.events.on("task", (event) => {
-        if (!mine(event)) return
-        const { taskID, status } = event.data
-        if (status === "queued") this.queued.add(taskID)
-        else this.queued.delete(taskID)
-        this.set({ queued: this.queued.size })
+      rpc.events.on("queue", (event) => {
+        if (mine(event)) this.set({ queued: event.data.count })
       }),
       rpc.events.on("activity", (event) => {
         if (!mine(event)) return
@@ -127,13 +120,13 @@ export class VoiceController {
     this.starting = true
     const session = this.context.data.session.get(sessionID) as { location?: Location } | undefined
     const location = session?.location ?? this.context.location ?? this.context.data.location.default()
-    Object.assign(this.state, initial(), {
-      phase: "connecting" as Phase,
+    this.state = {
+      ...initial(),
+      phase: "connecting",
       sessionID,
       location,
       startedAt: Date.now(),
-    })
-    this.queued.clear()
+    }
     this.changed()
     try {
       const binary = await ensureHelper((message) => this.context.ui.toast.show({ message, variant: "info" }))
@@ -156,15 +149,11 @@ export class VoiceController {
         output: output ? (output === "none" ? "none" : { file: output }) : undefined,
         duck: this.options.duck,
       })
-      const call = await this.rpc().start(
-        { sessionID, sdp: offer },
-        { location },
-      )
+      const call = await this.rpc().start({ sessionID, sdp: offer }, { location })
       this.set({
         callID: call.callID,
         voiceSessionID: call.voiceSessionID,
         voice: call.voice,
-        model: call.model,
         call: call.call,
       })
       for (const message of call.notices ?? []) this.context.ui.toast.show({ message, variant: "info" })
@@ -229,7 +218,7 @@ export class VoiceController {
     this.helper = undefined
     await helper?.close().catch(() => helper.kill())
     const lasted = this.state.liveAt ? Date.now() - this.state.liveAt : 0
-    this.set({ phase: failure ? "error" : "idle", error: failure, voiceActivity: undefined, mainActivity: undefined })
+    this.set({ phase: failure ? "error" : "idle", voiceActivity: undefined, mainActivity: undefined })
     if (failure) {
       this.context.ui.toast.show({ title: "GPT-Live", message: failure, variant: "error", duration: 8000 })
       return
@@ -246,14 +235,6 @@ export class VoiceController {
     const muted = !this.state.muted
     this.set({ muted })
     this.helper?.mute(muted)
-  }
-
-  async say(text: string) {
-    const callID = this.state.callID
-    if (!callID || !this.active) return
-    await this.rpc()
-      .say({ callID, text }, { location: this.state.location })
-      .catch(() => undefined)
   }
 
   private onHelperEvent(event: HelperEvent) {

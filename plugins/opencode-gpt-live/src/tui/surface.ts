@@ -97,8 +97,7 @@ function rawWriter(renderer: Renderer): Write | undefined {
  * alternating image IDs), so a late frame never shows an empty (terminal-background) box.
  */
 function kittySurface(renderer: Renderer, rows: number, layer: string, write: Write): Surface {
-  const c = core()
-  const slot = new c.BoxRenderable(renderer, { height: rows, flexShrink: 0 })
+  const slot = new core.BoxRenderable(renderer, { height: rows, flexShrink: 0 })
   const ids = imageIDs(layer)
   let failed = false
   /** The image currently on screen, if any. */
@@ -159,9 +158,8 @@ function kittySurface(renderer: Renderer, rows: number, layer: string, write: Wr
 }
 
 function herdrSurface(renderer: Renderer, rows: number, pane: HerdrPane, layer: string): Surface {
-  const c = core()
   // An empty box reserves the cells; herdr draws the image over them.
-  const slot = new c.BoxRenderable(renderer, { height: rows, flexShrink: 0 })
+  const slot = new core.BoxRenderable(renderer, { height: rows, flexShrink: 0 })
   let failed = false
   const stream = new HerdrStream(pane, layer, (error) => {
     failed = true
@@ -197,12 +195,11 @@ function herdrSurface(renderer: Renderer, rows: number, pane: HerdrPane, layer: 
 
 /** Half-block renderer: each cell shows two vertical pixels (▀ with fg on top, bg below). */
 function blockSurface(renderer: Renderer, rows: number): Surface {
-  const c = core()
-  const box = new c.BoxRenderable(renderer, { flexDirection: "column", height: rows, flexShrink: 0 })
+  const box = new core.BoxRenderable(renderer, { flexDirection: "column", height: rows, flexShrink: 0 })
   const lines: TextRenderable[] = []
   const ensure = (count: number) => {
     while (lines.length < count) {
-      const line = new c.TextRenderable(renderer, { content: "", wrapMode: "none", height: 1, flexShrink: 0 })
+      const line = new core.TextRenderable(renderer, { content: "", wrapMode: "none", height: 1, flexShrink: 0 })
       box.add(line)
       lines.push(line)
     }
@@ -227,7 +224,7 @@ function blockSurface(renderer: Renderer, rows: number): Surface {
       const [br, bg, bb] = backdrop(box, background).toInts()
       const blend = (i: number) => {
         const a = pixels[i + 3] / 255
-        return c.RGBA.fromInts(
+        return core.RGBA.fromInts(
           Math.round(pixels[i] * a + br * (1 - a)),
           Math.round(pixels[i + 1] * a + bg * (1 - a)),
           Math.round(pixels[i + 2] * a + bb * (1 - a)),
@@ -247,7 +244,7 @@ function blockSurface(renderer: Renderer, rows: number): Surface {
           else if (bottomOn) chunks.push({ __isChunk: true, text: "▄", fg: blend(bottom) })
           else chunks.push({ __isChunk: true, text: " " })
         }
-        lines[row].content = new c.StyledText(chunks as never)
+        lines[row].content = new core.StyledText(chunks as never)
       }
     },
     hide() {},

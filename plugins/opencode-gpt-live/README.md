@@ -1,53 +1,7 @@
-<p align="center">
-  <img src="assets/banner.svg" alt="opencode-gpt-live: talk to OpenCode out loud" width="100%">
-</p>
+# GPT-Live for OpenCode
 
-<p align="center">
-  <a href="https://www.npmjs.com/package/opencode-gpt-live"><img alt="npm" src="https://img.shields.io/npm/v/opencode-gpt-live?color=8b5cf6&label=npm"></a>
-  <a href="https://github.com/malhashemi/opencode-gpt-live/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/malhashemi/opencode-gpt-live/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-22d3ee"></a>
-  <img alt="OpenCode 2.0.14 or newer" src="https://img.shields.io/badge/OpenCode-%E2%89%A5%202.0.14-4ade80">
-  <img alt="macOS, Linux, Windows" src="https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-64748b">
-</p>
-
-<p align="center">
-  <b>Real-time voice calls with your OpenCode session, on your ChatGPT subscription.</b><br>
-  Say what you want. GPT-Live answers instantly, your session does the work, and you hear how it went.
-</p>
-
-<p align="center">
-  <a href="#install">Install</a> ·
-  <a href="#usage">Usage</a> ·
-  <a href="#configuration">Configuration</a> ·
-  <a href="#how-it-works">How it works</a> ·
-  <a href="CONTRIBUTING.md">Contributing</a>
-</p>
-
----
-
-Run `/voice` and OpenCode picks up. You talk; GPT-Live, OpenAI's real-time voice model, listens and replies as you
-speak. Every request goes to the OpenCode session on your screen, where your usual agent reads, edits and runs things
-while you keep talking. When the work finishes, you hear the result. You can keep typing in the same session
-throughout the call.
-
-<table>
-  <tr>
-    <td width="42%" align="center">
-      <img src="assets/aura.webp" alt="The voice aura: a glowing ring that swells with the voice, cyan while you speak and violet while GPT-Live speaks" width="300"><br>
-      <sub>The aura, rendered by the plugin: at rest, then you (cyan), then GPT-Live (violet).</sub>
-    </td>
-    <td>
-      <ul>
-        <li><b>Talk while it works.</b> Requests queue into your session. Ask "how's it going?", redirect it mid-task, or say "stop that".</li>
-        <li><b>Approve by voice.</b> When the session asks for permission, GPT-Live reads the request out and answers with your decision.</li>
-        <li><b>Picks up where you left off.</b> Each session keeps one voice conversation, so the next call remembers the last one.</li>
-        <li><b>Hang up by voice.</b> Say "end the call", or press a key.</li>
-        <li><b>Hands-free audio.</b> Echo cancellation and noise suppression run locally, and other apps' audio is turned down during calls.</li>
-        <li><b>No API key.</b> It uses the ChatGPT sign-in you already have in OpenCode.</li>
-      </ul>
-    </td>
-  </tr>
-</table>
+This local version of [opencode-gpt-live](https://github.com/malhashemi/opencode-gpt-live) uses Sol and keeps
+one voice conversation per chat. You can talk while OpenCode works and hear the result when it finishes.
 
 ## Requirements
 
@@ -60,17 +14,18 @@ throughout the call.
 
 ## Install
 
-Add the plugin to your OpenCode config (`~/.config/opencode/opencode.json` for every project, or `opencode.json` in one
-project):
+Run `bun install` in `plugins/opencode-gpt-live`. The repository's `opencode.json` already loads this plugin.
+For global use, point `~/.config/opencode/opencode.json` at the absolute path to the same folder.
+The example below uses a path relative to the repository config:
 
 ```json
 {
   "$schema": "https://opencode.ai/config.json",
-  "plugins": ["opencode-gpt-live"]
+  "plugins": ["./plugins/opencode-gpt-live"]
 }
 ```
 
-Restart OpenCode. The audio helper for your platform comes with the plugin as a prebuilt package. If it is missing, the
+The audio helper for your platform comes with the plugin as a prebuilt package. If it is missing, the
 plugin downloads it from the matching [GitHub release](https://github.com/malhashemi/opencode-gpt-live/releases) and
 checks it against the release's SHA-256 checksums before running it.
 
@@ -118,7 +73,7 @@ Pass options with the object form of the plugin entry. Every option is optional.
 {
   "plugins": [
     {
-      "package": "opencode-gpt-live",
+      "package": "./plugins/opencode-gpt-live",
       "options": {
         "duck": true,
         "keybinds": { "toggle": "<leader>v", "mute": ["ctrl+y", "f9"] },
@@ -150,7 +105,7 @@ copy its folder (or write a single Markdown file), edit it, and point the plugin
 {
   "plugins": [
     {
-      "package": "opencode-gpt-live",
+      "package": "./plugins/opencode-gpt-live",
       "options": {
         "prompts": { "gptLive": "~/.config/opencode/voice/gpt-live", "voiceAgent": ".opencode/voice-agent.md" },
       },
@@ -186,8 +141,6 @@ flowchart LR
   read what it did, stop it and answer its permission prompts. It cannot read files or run commands itself.
 - **Your main session** does the actual work, exactly as if you had typed the request.
 
-The [architecture guide](docs/architecture.md) covers each part in detail.
-
 ## Privacy
 
 - Audio travels directly between your computer and OpenAI over an encrypted WebRTC connection, under your ChatGPT
@@ -206,23 +159,6 @@ The [architecture guide](docs/architecture.md) covers each part in detail.
 | GPT-Live can't hear you (macOS)                      | Allow microphone access for your terminal in System Settings → Privacy & Security → Microphone. |
 | No audio on Linux                                    | Install `libasound2` (Debian/Ubuntu) or `alsa-lib` (Fedora, Arch).                              |
 | The aura looks blocky                                | Your terminal has no image support; the half-block version is the fallback.                     |
-
-Still stuck? [Open an issue](https://github.com/malhashemi/opencode-gpt-live/issues/new/choose) with your OS,
-terminal and the call log.
-
-## Contributing
-
-Contributions are welcome, from bug reports on a platform we haven't tested to new features. Start with
-[CONTRIBUTING.md](CONTRIBUTING.md); the [development guide](docs/development.md) covers setup, running the plugin
-locally and testing calls without a microphone.
-
-```sh
-git clone https://github.com/malhashemi/opencode-gpt-live
-cd opencode-gpt-live
-bun install
-bun run check          # formatting, lint, types, tests
-bun run build:native   # the audio helper (Rust 1.91+)
-```
 
 ## Acknowledgments
 
