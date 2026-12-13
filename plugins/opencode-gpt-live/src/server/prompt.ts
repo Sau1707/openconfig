@@ -1,24 +1,13 @@
-/**
- * Loads the system prompts. Each built-in prompt is a folder of Markdown sections in
- * src/server/prompts/<name>/, joined in file-name order. Prompts are read at the start of
- * every call, so edits apply to the next call without restarting OpenCode.
- *
- * Users can replace a prompt with their own file or folder (the `prompts` option) and append
- * to it (`instructions`, `voiceAgentInstructions`).
- */
-import { readFileSync, readdirSync, statSync } from "node:fs"
+import { readFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { fileURLToPath } from "node:url"
 
 export type PromptName = "gpt-live" | "voice-agent"
-
-export const BUILT_IN_PROMPTS = fileURLToPath(new URL("./prompts/", import.meta.url))
 
 const LABELS: Record<PromptName, string> = { "gpt-live": "GPT-Live", "voice-agent": "voice agent" }
 
 export interface PromptInput {
-  /** Path to a replacement prompt: a Markdown file, or a folder of sections. */
+  /** Path to a replacement Markdown file. */
   override?: string
   /** Text appended as additional instructions from the user. */
   extra?: string
@@ -34,18 +23,8 @@ export interface LoadedPrompt {
   notices: string[]
 }
 
-/** Reads a prompt from a Markdown file, or from a folder of Markdown sections in name order. */
-export function readPromptSource(source: string): string {
-  const sections = statSync(source).isDirectory()
-    ? readdirSync(source)
-        .filter((name) => name.toLowerCase().endsWith(".md"))
-        .toSorted()
-        .map((name) => readFileSync(path.join(source, name), "utf8"))
-    : [readFileSync(source, "utf8")]
-  const text = sections
-    .map((section) => section.replace(/<!--[\s\S]*?-->/g, "").trim())
-    .filter(Boolean)
-    .join("\n\n")
+function readPromptSource(source: string | URL): string {
+  const text = readFileSync(source, "utf8").replace(/<!--[\s\S]*?-->/g, "").trim()
   if (!text) throw new Error("it is empty")
   return text
 }
@@ -72,7 +51,7 @@ export function loadPrompt(name: PromptName, input: PromptInput): LoadedPrompt {
       notices.push(`Could not use your ${LABELS[name]} prompt at ${source} (${reason}); using the built-in one.`)
     }
   }
-  template ??= readPromptSource(path.join(BUILT_IN_PROMPTS, name))
+  template ??= readPromptSource(new URL(`./prompts/${name}.md`, import.meta.url))
   let text = renderPrompt(template, input.variables)
   const extra = input.extra?.trim()
   if (extra) text = `${text}\n\nAdditional instructions from the user:\n${extra}`

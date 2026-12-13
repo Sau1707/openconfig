@@ -96,9 +96,9 @@ Pass options with the object form of the plugin entry. Every option is optional.
 
 ### Custom prompts
 
-A call uses two system prompts: one for GPT-Live, which does the talking, and one for the voice agent, which thinks and
-acts for it. Both live as folders of Markdown sections in [`src/server/prompts/`](src/server/prompts). To change one,
-copy its folder (or write a single Markdown file), edit it, and point the plugin at it:
+[gpt-live.md](src/server/prompts/gpt-live.md) guides the spoken conversation.
+[voice-agent.md](src/server/prompts/voice-agent.md) guides reasoning and tool use.
+To override either prompt, point the plugin at a Markdown file:
 
 ```jsonc
 {
@@ -106,7 +106,7 @@ copy its folder (or write a single Markdown file), edit it, and point the plugin
     {
       "package": "./plugins/opencode-gpt-live",
       "options": {
-        "prompts": { "gptLive": "~/.config/opencode/voice/gpt-live", "voiceAgent": ".opencode/voice-agent.md" },
+        "prompts": { "gptLive": "~/.config/opencode/voice/gpt-live.md", "voiceAgent": ".opencode/voice-agent.md" },
       },
     },
   ],

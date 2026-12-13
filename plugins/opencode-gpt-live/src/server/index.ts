@@ -14,7 +14,7 @@ interface Options {
   instructions?: string
   /** Appended to the voice agent's prompt. */
   voiceAgentInstructions?: string
-  /** Replace a built-in prompt with a Markdown file or a folder of sections. */
+  /** Replace a built-in prompt with a Markdown file. */
   prompts?: { gptLive?: string; voiceAgent?: string }
   /** Model for the voice agent's session, as "provider/model". */
   voiceModel?: string
