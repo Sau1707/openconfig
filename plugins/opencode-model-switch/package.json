@@ -1,0 +1,9 @@
+{
+  "name": "opencode-model-switch",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./tui": "./tui.tsx"
+  }
+}

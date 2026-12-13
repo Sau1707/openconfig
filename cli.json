@@ -1,6 +1,6 @@
 {
   "$schema": "https://opencode.ai/v2/cli.json",
-  "plugins": ["./plugins/opencode-dicated"],
+  "plugins": ["./plugins/opencode-dicated", "./plugins/opencode-model-switch"],
   "tabs": {
     "mode": "off"
   }
