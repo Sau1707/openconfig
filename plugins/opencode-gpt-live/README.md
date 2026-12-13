@@ -49,8 +49,7 @@ talking, what OpenCode is doing and the call keys.
 | Command        | Key                                       | What it does                                 |
 | -------------- | ----------------------------------------- | -------------------------------------------- |
 | `/voice`       | <kbd>ctrl</kbd>+<kbd>x</kbd> <kbd>v</kbd> | Start or end a call                          |
-| `/voice-mute`  | <kbd>ctrl</kbd>+<kbd>y</kbd>              | Mute or unmute your microphone               |
-| `/voice-stop`  |                                           | End the call (alias `/hangup`)               |
+| `/mute`        | <kbd>ctrl</kbd>+<kbd>y</kbd>              | Mute or unmute your microphone               |
 
 Every command is also in the <kbd>ctrl</kbd>+<kbd>p</kbd> palette. Keys can be changed; see
 [Configuration](#configuration).
@@ -85,7 +84,7 @@ Pass options with the object form of the plugin entry. Every option is optional.
 
 | Option                   | Default                                                    | Description                                                                                                          |
 | ------------------------ | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `keybinds`               | `{ toggle: "<leader>v", mute: "ctrl+y" }`                  | Keys for `toggle`, `mute` and `stop`. A key, a list of keys, or `false`.                                             |
+| `keybinds`               | `{ toggle: "<leader>v", mute: "ctrl+y" }`                  | Keys for `toggle` and `mute`. A key, a list of keys, or `false`.                                                     |
 | `duck`                   | `true`                                                     | Turn other apps' audio down during calls and restore it afterwards.                                                  |
 | `instructions`           |                                                            | Extra instructions appended to GPT-Live's prompt, such as a preferred language or tone.                              |
 | `voiceAgentInstructions` |                                                            | Extra instructions appended to the voice agent's prompt.                                                             |

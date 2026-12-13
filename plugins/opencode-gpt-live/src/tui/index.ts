@@ -7,7 +7,7 @@ import { Frames, footerBadge, voiceAura, voiceStrip } from "./ui"
 type Context = PluginNamespace.Context
 
 /** Actions that can have a keyboard shortcut, set with the `keybinds` plugin option. */
-type KeyAction = "toggle" | "stop" | "mute"
+type KeyAction = "toggle" | "mute"
 /** A key ("ctrl+y"), alternatives ("ctrl+y,f9" or ["ctrl+y", "f9"]), or false / "none" for no key. */
 type KeyOption = string | readonly string[] | false
 
@@ -16,7 +16,6 @@ const DEFAULT_KEYS: Record<KeyAction, KeyOption> = {
   // (usually /voice) and follows OpenCode's leader pattern (v for voice).
   toggle: "<leader>v",
   mute: "ctrl+y",
-  stop: false,
 }
 
 export function resolveKey(value: unknown, fallback: KeyOption): false | string {
@@ -95,21 +94,12 @@ export function createTuiPlugin(module: Core): PluginNamespace.Definition {
                   run: () => toggle(),
                 },
                 {
-                  id: "gptlive.stop",
-                  title: "Voice call: end",
-                  group: "Voice",
-                  bind: key("stop"),
-                  palette: true,
-                  slash: { name: "voice-stop", aliases: ["hangup"] },
-                  run: () => voice.stop(),
-                },
-                {
                   id: "gptlive.mute",
                   title: "Voice call: mute or unmute microphone",
                   group: "Voice",
                   bind: key("mute"),
                   palette: true,
-                  slash: { name: "voice-mute" },
+                  slash: { name: "mute" },
                   run: () => voice.toggleMute(),
                 },
               ],

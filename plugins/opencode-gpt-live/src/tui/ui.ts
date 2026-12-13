@@ -156,7 +156,7 @@ export function voiceStrip(context: Context, voice: VoiceController, sessionID: 
       if (state.call) left.push(chunk(` · call ${state.call}`, p.dim))
       if (state.phase === "live" && state.liveAt) left.push(chunk(`  ${duration(now - state.liveAt)}`, p.text))
       const full: Chunk[] = [
-        chunk(shortcut("gptlive.mute", "/voice-mute"), p.muted),
+        chunk(shortcut("gptlive.mute", "/mute"), p.muted),
         chunk(state.muted ? " unmute" : " mute", p.dim),
         chunk(`   ${shortcut("gptlive.toggle", "/voice")}`, p.muted),
         chunk(' end · or say "end the call"', p.dim),
@@ -164,7 +164,7 @@ export function voiceStrip(context: Context, voice: VoiceController, sessionID: 
       const short: Chunk[] = [chunk(`${shortcut("gptlive.toggle", "/voice")}`, p.muted), chunk(" end", p.dim)]
       // Narrower strips drop the spoken hint first, then everything but the end key.
       const keys: Chunk[] = [
-        chunk(shortcut("gptlive.mute", "/voice-mute"), p.muted),
+        chunk(shortcut("gptlive.mute", "/mute"), p.muted),
         chunk(state.muted ? " unmute  " : " mute  ", p.dim),
         ...short,
       ]
