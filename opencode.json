@@ -7,6 +7,9 @@
     { "action": "provider.use", "resource": "opencode", "effect": "allow" }
   ],
   "small_model": "openai/gpt-6-luna",
+  "experimental": {
+    "image_generate": { "model": "openai/gpt-image-2.6-sunburst" }
+  },
   "compaction": {
     "auto": true,
     "buffer": "52%",

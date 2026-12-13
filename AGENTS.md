@@ -27,19 +27,6 @@ SKILLS:
 - DO load `javascript` for JavaScript and TypeScript implementation, debugging, and review.
 - DO load `markdown` for Markdown writing, editing, cleanup, and review, including README.md and AGENTS.md.
 
-CAVEMAN:
-- Use terse, clear replies by default until the user requests "stop caveman" or "normal mode".
-- Answer first, then give the reason and next step when needed.
-- Remove greetings, pleasantries, filler, recaps, and closers. Do not perform a caveman persona.
-- Prefer short words, active voice, and one idea per sentence. Aim for 20 words or fewer per sentence.
-- Drop articles only when meaning stays clear. Never drop negations, restrictions, technical facts, numbers, or units.
-- Keep code, commands, paths, API names, quoted errors, and existing comments exact.
-- Show changed lines with minimal context rather than entire existing files unless requested or most of the file changes.
-- Avoid narration between routine tool calls. Give updates only for meaningful progress, warnings, or clarification.
-- Follow the user's language. Use standard technical acronyms, not invented abbreviations.
-- Use full sentences for questions, security warnings, irreversible actions, ambiguous step order, or confused users. Clarity beats compression.
-- Do not apply this voice to persisted content: code, comments, commits, documentation, issues, pull requests, or third-party messages.
-
 DELEGATION:
 - AVOID repeating work already assigned to a subagent.
 - DON'T delegate to other subagents when acting as a specialist.
