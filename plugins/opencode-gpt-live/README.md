@@ -86,9 +86,8 @@ On macOS, the first call asks for microphone access for your terminal app.
    - "How's it going?" · "Actually, use the existing theme hook instead." · "Stop that."
 3. Hang up by saying "end the call", running `/voice` again, or pressing <kbd>ctrl</kbd>+<kbd>x</kbd> <kbd>v</kbd>.
 
-While a call is on, the strip above the prompt shows who is talking, what OpenCode is doing and the call keys. The
-transcript panel on the right shows the conversation and every task sent to your session, with the aura on top. It
-opens with the call and closes when the call ends.
+During a call, the right sidebar shows the voice aura and call timer. The strip above the prompt shows who's
+talking, what OpenCode is doing and the call keys.
 
 ### Commands and keys
 
@@ -96,7 +95,6 @@ opens with the call and closes when the call ends.
 | -------------- | ----------------------------------------- | -------------------------------------------- |
 | `/voice`       | <kbd>ctrl</kbd>+<kbd>x</kbd> <kbd>v</kbd> | Start or end a call                          |
 | `/voice-mute`  | <kbd>ctrl</kbd>+<kbd>y</kbd>              | Mute or unmute your microphone               |
-| `/voice-panel` | <kbd>ctrl</kbd>+<kbd>s</kbd>              | Show or hide the transcript panel            |
 | `/voice-stop`  |                                           | End the call (alias `/hangup`)               |
 
 Every command is also in the <kbd>ctrl</kbd>+<kbd>p</kbd> palette. Keys can be changed; see
@@ -112,8 +110,6 @@ The aura picks the best way your terminal can draw it:
 | [herdr](https://github.com/herdrdev/herdr)                   | Image through herdr's pane graphics API |
 | Anything else (tmux, iTerm2, Terminal.app, Windows Terminal) | Half-block characters in true color     |
 
-Voice, commands and the transcript work the same everywhere.
-
 ## Configuration
 
 Pass options with the object form of the plugin entry. Every option is optional.
@@ -125,7 +121,7 @@ Pass options with the object form of the plugin entry. Every option is optional.
       "package": "opencode-gpt-live",
       "options": {
         "duck": true,
-        "keybinds": { "toggle": "<leader>v", "mute": ["ctrl+y", "f9"], "panel": "ctrl+s" },
+        "keybinds": { "toggle": "<leader>v", "mute": ["ctrl+y", "f9"] },
       },
     },
   ],
@@ -134,8 +130,7 @@ Pass options with the object form of the plugin entry. Every option is optional.
 
 | Option                   | Default                                                    | Description                                                                                                          |
 | ------------------------ | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `keybinds`               | `{ toggle: "<leader>v", mute: "ctrl+y", panel: "ctrl+s" }` | Keys for `toggle`, `mute`, `panel` and `stop`. A key, a list of keys, or `false`.                                    |
-| `panel`                  | `true`                                                     | Open the transcript panel when a call starts.                                                                        |
+| `keybinds`               | `{ toggle: "<leader>v", mute: "ctrl+y" }`                  | Keys for `toggle`, `mute` and `stop`. A key, a list of keys, or `false`.                                             |
 | `duck`                   | `true`                                                     | Turn other apps' audio down during calls and restore it afterwards.                                                  |
 | `instructions`           |                                                            | Extra instructions appended to GPT-Live's prompt, such as a preferred language or tone.                              |
 | `voiceAgentInstructions` |                                                            | Extra instructions appended to the voice agent's prompt.                                                             |
@@ -166,7 +161,7 @@ copy its folder (or write a single Markdown file), edit it, and point the plugin
 
 Relative paths resolve against the project and `~` expands to your home directory. `{{project}}` and `{{directory}}`
 are filled in, and HTML comments are dropped. Prompts are read at the start of every call, so edits apply to the next
-call. If a custom prompt can't be read, the call uses the built-in one and says so in the transcript.
+call. If a custom prompt can't be read, the plugin shows a notification and uses the built-in one.
 
 ## How it works
 
@@ -174,7 +169,7 @@ call. If a custom prompt can't be read, the call uses the built-in one and says 
 flowchart LR
   you((You)) <-->|microphone, speaker| host["gpt-live-host<br/>Rust: WebRTC, echo cancellation, Opus"]
   host <-->|WebRTC audio| live["GPT-Live<br/>OpenAI real-time voice"]
-  tui["Terminal plugin<br/>aura, transcript, keys"] <-->|stdio JSON| host
+  tui["Terminal plugin<br/>aura, keys"] <-->|stdio JSON| host
   tui <-->|RPC| server["Server plugin<br/>ChatGPT sign-in, call setup"]
   server <-->|control WebSocket| live
   server -->|hand-off| voice["Voice session<br/>thinks for GPT-Live"]

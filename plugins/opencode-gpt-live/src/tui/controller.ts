@@ -1,25 +1,11 @@
 import type { Plugin } from "@opencode/plugin/tui"
 
-import { GptLive, type TaskStatus } from "../shared/rpc"
+import { GptLive } from "../shared/rpc"
 import { HelperProcess, ensureHelper, type HelperEvent } from "./helper"
-import { arrivalsFor, type Phase } from "./visuals"
+import type { Phase } from "./visuals"
 
 type Context = Plugin.Context
 type Location = { directory: string; workspaceID?: string }
-
-export type Entry =
-  | {
-      id: string
-      kind: "user" | "assistant"
-      text: string
-      arrivals: number[]
-      final: boolean
-      at: number
-      /** From a previous call; shown dimmed. */
-      past?: boolean
-    }
-  | { id: string; kind: "task"; taskID: string; text: string; status: TaskStatus; detail?: string; at: number }
-  | { id: string; kind: "notice"; text: string; tone: "info" | "error"; at: number }
 
 export interface VoiceState {
   phase: Phase
@@ -29,7 +15,6 @@ export interface VoiceState {
   location?: Location
   voice?: string
   model?: string
-  voiceTitle?: string
   call?: number
   muted: boolean
   startedAt: number
@@ -39,11 +24,7 @@ export interface VoiceState {
   voiceActivity?: string
   mainActivity?: string
   queued: number
-  devices?: { input: string; output: string }
-  entries: Entry[]
   error?: string
-  /** Increments on every change so views can skip redundant work. */
-  revision: number
 }
 
 const initial = (): VoiceState => ({
@@ -54,12 +35,7 @@ const initial = (): VoiceState => ({
   micLevel: 0,
   speakerLevel: 0,
   queued: 0,
-  entries: [],
-  revision: 0,
 })
-
-let entryCounter = 0
-const nextID = () => `e${++entryCounter}`
 
 /**
  * Owns one voice call from the terminal: the native audio helper, the RPC calls to the
@@ -69,6 +45,7 @@ const nextID = () => `e${++entryCounter}`
 export class VoiceController {
   readonly state: VoiceState = initial()
   private readonly listeners = new Set<() => void>()
+  private readonly queued = new Set<string>()
   private helper: HelperProcess | undefined
   private readonly unsubscribe: Array<() => void> = []
   private starting = false
@@ -88,7 +65,6 @@ export class VoiceController {
   }
 
   private changed() {
-    this.state.revision++
     for (const listener of this.listeners) {
       try {
         listener()
@@ -115,16 +91,15 @@ export class VoiceController {
         if (!mine(event)) return
         const { state, message } = event.data
         if (state === "live" && this.state.phase === "connecting") this.markLive()
-        if (state === "error" && message) this.notice(message, "error")
+        if (state === "error" && message) this.context.ui.toast.show({ title: "GPT-Live", message, variant: "error" })
         if (state === "closed") void this.teardown(undefined, message && message !== "closed" ? message : undefined)
-      }),
-      rpc.events.on("transcript", (event) => {
-        if (!mine(event)) return
-        this.transcript(event.data.role, event.data.text, event.data.final)
       }),
       rpc.events.on("task", (event) => {
         if (!mine(event)) return
-        this.task(event.data.taskID, event.data.text, event.data.status, event.data.detail)
+        const { taskID, status } = event.data
+        if (status === "queued") this.queued.add(taskID)
+        else this.queued.delete(taskID)
+        this.set({ queued: this.queued.size })
       }),
       rpc.events.on("activity", (event) => {
         if (!mine(event)) return
@@ -145,11 +120,6 @@ export class VoiceController {
 
   private markLive() {
     this.set({ phase: "live", liveAt: Date.now() })
-    const hangUp = this.context.keymap.shortcuts("gptlive.toggle")[0]
-    this.notice(
-      `Connected. Start talking. Say "end the call"${hangUp ? `, press ${hangUp},` : ""} or run /voice to hang up.`,
-      "info",
-    )
   }
 
   async start(sessionID: string) {
@@ -162,9 +132,9 @@ export class VoiceController {
       sessionID,
       location,
       startedAt: Date.now(),
-      revision: this.state.revision,
     })
-    this.notice("Connecting to GPT-Live…", "info")
+    this.queued.clear()
+    this.changed()
     try {
       const binary = await ensureHelper((message) => this.context.ui.toast.show({ message, variant: "info" }))
       const helper = new HelperProcess(binary, {
@@ -190,25 +160,14 @@ export class VoiceController {
         { sessionID, sdp: offer },
         { location },
       )
-      const past = call.previous.map((turn): Entry => ({
-        id: nextID(),
-        kind: turn.role,
-        text: turn.text,
-        arrivals: [],
-        final: true,
-        at: 0,
-        past: true,
-      }))
       this.set({
         callID: call.callID,
         voiceSessionID: call.voiceSessionID,
         voice: call.voice,
         model: call.model,
-        voiceTitle: call.voiceTitle,
         call: call.call,
-        entries: [...past, ...this.state.entries],
       })
-      for (const notice of call.notices ?? []) this.notice(notice, "info")
+      for (const message of call.notices ?? []) this.context.ui.toast.show({ message, variant: "info" })
       this.heartbeat(call.callID)
       await helper.answer(call.sdp)
       if (this.state.phase === "connecting") this.markLive()
@@ -272,7 +231,6 @@ export class VoiceController {
     const lasted = this.state.liveAt ? Date.now() - this.state.liveAt : 0
     this.set({ phase: failure ? "error" : "idle", error: failure, voiceActivity: undefined, mainActivity: undefined })
     if (failure) {
-      this.notice(failure, "error")
       this.context.ui.toast.show({ title: "GPT-Live", message: failure, variant: "error", duration: 8000 })
       return
     }
@@ -280,7 +238,6 @@ export class VoiceController {
     const summary = `Call ended${reason ? ` (${reason.toLowerCase()})` : ""}${
       lasted ? ` after ${lasted < 60_000 ? "under a minute" : `${minutes} min`}` : ""
     }.`
-    this.notice(summary, "info")
     this.context.ui.toast.show({ title: "GPT-Live", message: summary, variant: "info", duration: 4000 })
   }
 
@@ -297,14 +254,6 @@ export class VoiceController {
     await this.rpc()
       .say({ callID, text }, { location: this.state.location })
       .catch(() => undefined)
-    this.entry({
-      id: nextID(),
-      kind: "user",
-      text,
-      arrivals: arrivalsFor("", [], text, Date.now()),
-      final: true,
-      at: Date.now(),
-    })
   }
 
   private onHelperEvent(event: HelperEvent) {
@@ -317,68 +266,13 @@ export class VoiceController {
         this.state.speakerLevel = speaker
         return
       }
-      case "audio": {
-        const input = event.input as { name?: string } | undefined
-        const output = event.output as { name?: string } | undefined
-        this.set({ devices: { input: input?.name ?? "microphone", output: output?.name ?? "speaker" } })
-        return
-      }
       case "warning":
-        this.notice(String(event.message), "info")
+        this.context.ui.toast.show({ message: String(event.message), variant: "info" })
         return
       case "error":
         if (event.fatal) void this.stop(String(event.message))
         return
     }
-  }
-
-  private entry(entry: Entry) {
-    this.set({ entries: [...this.state.entries.slice(-199), entry] })
-  }
-
-  private notice(text: string, tone: "info" | "error") {
-    this.entry({ id: nextID(), kind: "notice", text, tone, at: Date.now() })
-  }
-
-  private transcript(role: "user" | "assistant", text: string, final: boolean) {
-    const now = Date.now()
-    const entries = this.state.entries
-    let open: Extract<Entry, { kind: "user" | "assistant" }> | undefined
-    for (let i = entries.length - 1; i >= 0 && i >= entries.length - 6; i--) {
-      const candidate = entries[i]
-      if (candidate.kind === role && !candidate.final) {
-        open = candidate
-        break
-      }
-    }
-    if (!open) {
-      const clean = final ? text.trim() : text.trimStart()
-      if (!clean) return
-      this.entry({ id: nextID(), kind: role, text: clean, arrivals: arrivalsFor("", [], clean, now), final, at: now })
-      return
-    }
-    const next = final ? text.trim() : open.text + text
-    open.arrivals = arrivalsFor(open.text, open.arrivals, next, now)
-    open.text = next
-    open.final = final
-    this.changed()
-  }
-
-  private task(taskID: string, text: string, status: TaskStatus, detail?: string) {
-    const existing = this.state.entries.find(
-      (entry): entry is Extract<Entry, { kind: "task" }> => entry.kind === "task" && entry.taskID === taskID,
-    )
-    if (existing) {
-      existing.status = status
-      existing.detail = detail
-    } else {
-      this.state.entries = [
-        ...this.state.entries.slice(-199),
-        { id: nextID(), kind: "task", taskID, text, status, detail, at: Date.now() },
-      ]
-    }
-    this.state.queued = this.state.entries.filter((entry) => entry.kind === "task" && entry.status === "queued").length
-    this.changed()
   }
 
   async dispose() {

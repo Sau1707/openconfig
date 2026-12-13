@@ -8,7 +8,6 @@ import type { CallLog } from "./log"
 type Context = Plugin.Context
 
 export interface BridgeEvents {
-  transcript(role: "user" | "assistant", text: string, final: boolean): void
   task(taskID: string, text: string, status: TaskStatus, detail?: string): void
   activity(scope: "voice" | "main", busy: boolean, label?: string): void
   closed(reason: string): void
@@ -150,7 +149,6 @@ export class Bridge {
   handle(event: LiveEvent) {
     switch (event.kind) {
       case "transcript":
-        this.events.transcript(event.role, event.text, event.final)
         if (event.final && event.text.trim()) {
           this.turns.push({ role: event.role, text: event.text.trim() })
           if (this.turns.length > 40) this.turns = this.turns.slice(-40)

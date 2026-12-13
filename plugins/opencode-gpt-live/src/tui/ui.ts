@@ -3,13 +3,13 @@ import type { Plugin } from "@opencode/plugin/tui"
  * Voice UI built from OpenTUI renderables on OpenCode's renderer. Views are plain objects
  * redrawn by a frame clock; nothing here depends on OpenCode's Solid runtime.
  */
-import type { RGBA, Renderable, TextRenderable } from "@opentui/core"
+import type { RGBA, Renderable } from "@opentui/core"
 
 import { AuraCanvas, type AuraPalette, type Rgb } from "./aura"
-import type { Entry, VoiceController } from "./controller"
+import type { VoiceController } from "./controller"
 import { type Core, useCore as provideCore } from "./core"
 import { debug, fallbackSurface, pickSurface, type Surface } from "./surface"
-import { duration, flap, pulse, shimmer, spinner } from "./visuals"
+import { duration, pulse, shimmer, spinner } from "./visuals"
 
 type Context = Plugin.Context
 type Theme = Context["theme"]
@@ -169,8 +169,6 @@ export function voiceStrip(context: Context, voice: VoiceController, sessionID: 
       if (state.call) left.push(chunk(` · call ${state.call}`, p.dim))
       if (state.phase === "live" && state.liveAt) left.push(chunk(`  ${duration(now - state.liveAt)}`, p.text))
       const full: Chunk[] = [
-        chunk(shortcut("gptlive.panel", "/voice-panel"), p.muted),
-        chunk(" transcript   ", p.dim),
         chunk(shortcut("gptlive.mute", "/voice-mute"), p.muted),
         chunk(state.muted ? " unmute" : " mute", p.dim),
         chunk(`   ${shortcut("gptlive.toggle", "/voice")}`, p.muted),
@@ -179,8 +177,6 @@ export function voiceStrip(context: Context, voice: VoiceController, sessionID: 
       const short: Chunk[] = [chunk(`${shortcut("gptlive.toggle", "/voice")}`, p.muted), chunk(" end", p.dim)]
       // Narrower strips drop the spoken hint first, then everything but the end key.
       const keys: Chunk[] = [
-        chunk(shortcut("gptlive.panel", "/voice-panel"), p.muted),
-        chunk(" transcript  ", p.dim),
         chunk(shortcut("gptlive.mute", "/voice-mute"), p.muted),
         chunk(state.muted ? " unmute  " : " mute  ", p.dim),
         ...short,
@@ -349,152 +345,6 @@ export function voiceAura(context: Context, voice: VoiceController, visible: () 
                   : [chunk("listening", p.dim)]
       if (state.phase === "live" && state.liveAt) words.push(chunk(`  ${duration(now - state.liveAt)}`, p.muted))
       caption.content = styled(words)
-    },
-  }
-}
-
-const TASK_ICONS = { queued: "◌", done: "✓", failed: "✗", cancelled: "⊘" } as const
-
-function entryChunks(entry: Entry, now: number, p: Palette): Chunk[] {
-  if (entry.kind === "user" || entry.kind === "assistant") {
-    const user = entry.kind === "user"
-    const label = chunk(user ? "you  " : "live ", entry.past ? p.dim : user ? p.mic[1] : p.speaker[1], { bold: true })
-    const base = entry.past ? p.dim : entry.final ? p.text : mix(p.text, p.muted, 0.3)
-    const glow = user ? p.mic[0] : p.speaker[0]
-    const text = flap(entry.text, entry.arrivals, now).map((item) =>
-      chunk(item.char, item.state === "flipping" ? p.dim : item.state === "glowing" ? glow : base),
-    )
-    const cursor = entry.final
-      ? []
-      : [chunk(` ${spinner(now, ["▏", "▎", "▍", "▌", "▋", "▊", "▉", "▊", "▋", "▌", "▍", "▎"], 70)}`, p.dim)]
-    return [label, ...text, ...cursor]
-  }
-  if (entry.kind === "task") {
-    const color =
-      entry.status === "done"
-        ? p.live
-        : entry.status === "failed"
-          ? p.error
-          : entry.status === "cancelled"
-            ? p.muted
-            : p.accent
-    const icon = entry.status === "running" ? spinner(now) : TASK_ICONS[entry.status]
-    return [
-      chunk("▌ ", color),
-      chunk(`${icon} `, color),
-      chunk("OpenCode", p.text, { bold: true }),
-      chunk(` · ${entry.status}\n`, p.dim),
-      chunk("▌ ", color),
-      chunk(entry.text, p.muted),
-      ...(entry.detail ? [chunk(`\n▌ ${entry.detail}`, p.error)] : []),
-    ]
-  }
-  const notice = entry as Extract<Entry, { kind: "notice" }>
-  const error = notice.tone === "error"
-  return [chunk(error ? "! " : "· ", error ? p.error : p.dim), chunk(notice.text, error ? p.error : p.muted)]
-}
-
-function entryAnimating(entry: Entry, now: number) {
-  if (entry.kind === "task") return entry.status === "running" || entry.status === "queued"
-  if (entry.kind === "notice") return false
-  if (!entry.final) return true
-  const last = entry.arrivals[entry.arrivals.length - 1]
-  return last !== undefined && now - last < 400
-}
-
-/** The side-panel transcript, with the aura on top while a call is on. */
-export function transcriptPanel(context: Context, voice: VoiceController, visible: () => boolean): View {
-  const renderer = context.renderer
-  const root = new core.BoxRenderable(renderer, {
-    flexDirection: "column",
-    flexGrow: 1,
-    paddingLeft: 1,
-    paddingRight: 1,
-  })
-  // Fixed heights: two empty single-line texts otherwise collapse onto the same row, and
-  // the header's glyphs show through the gaps in the device line.
-  const header = new core.TextRenderable(renderer, { content: "", wrapMode: "none", height: 1, flexShrink: 0 })
-  const devices = new core.TextRenderable(renderer, { content: "", wrapMode: "none", height: 1, flexShrink: 0 })
-  const scroll = new core.ScrollBoxRenderable(renderer, {
-    flexGrow: 1,
-    stickyScroll: true,
-    // Never take keyboard focus from the prompt.
-    focusable: false,
-    stickyStart: "bottom",
-    marginTop: 1,
-  })
-  const aura = voiceAura(context, voice, visible, "gptlive-aura-panel")
-  root.add(aura.root)
-  root.add(header)
-  root.add(devices)
-  root.add(scroll)
-  const rendered = new Map<string, { text: TextRenderable; key: string }>()
-  let empty: TextRenderable | undefined
-
-  return {
-    root,
-    animating: (now) => voice.active || voice.state.entries.some((entry) => entryAnimating(entry, now)),
-    interval: () => (aura.animating(Date.now()) ? aura.interval!() : 33),
-    suspend: () => aura.suspend!(),
-    dispose: () => aura.dispose!(),
-    update(now) {
-      aura.update(now)
-      const state = voice.state
-      const p = palette(context.theme)
-      const phase =
-        state.phase === "connecting"
-          ? [chunk(` ${spinner(now)} connecting`, p.warn)]
-          : state.phase === "live"
-            ? [chunk(" ● live ", p.live), chunk(state.liveAt ? duration(now - state.liveAt) : "", p.muted)]
-            : state.phase === "error"
-              ? [chunk(" ! failed", p.error)]
-              : [chunk(" · not in a call", p.dim)]
-      header.content = styled([
-        chunk("◉ ", p.speaker[1]),
-        chunk(state.voiceTitle ?? "Voice", p.text, { bold: true }),
-        ...(state.call ? [chunk(` · call ${state.call}`, p.muted)] : []),
-        ...phase,
-      ])
-      devices.content = styled(state.devices ? [chunk(`${state.devices.input} → ${state.devices.output}`, p.dim)] : [])
-
-      if (state.entries.length === 0) {
-        if (!empty) {
-          empty = new core.TextRenderable(renderer, { content: "", wrapMode: "word" })
-          scroll.add(empty)
-        }
-        const key = context.keymap.shortcuts("gptlive.toggle")[0]
-        empty.content = styled([
-          chunk(`No voice call yet. Run /voice${key ? ` or press ${key}` : ""} to start one.`, p.dim),
-        ])
-      } else if (empty) {
-        scroll.remove(empty)
-        empty.destroy()
-        empty = undefined
-      }
-
-      const live = new Set<string>()
-      for (const [index, entry] of state.entries.entries()) {
-        live.add(entry.id)
-        let item = rendered.get(entry.id)
-        if (!item) {
-          const text = new core.TextRenderable(renderer, { content: "", wrapMode: "word", marginBottom: 1 })
-          // Insert in transcript order (earlier-call lines arrive after the first notice).
-          scroll.add(text, index)
-          item = { text, key: "" }
-          rendered.set(entry.id, item)
-        }
-        const animating = entryAnimating(entry, now)
-        const key = `${state.revision}:${entry.kind === "task" ? entry.status : ""}`
-        if (!animating && item.key === key) continue
-        item.key = animating ? "" : key
-        item.text.content = styled(entryChunks(entry, now, p))
-      }
-      for (const [id, item] of rendered) {
-        if (live.has(id)) continue
-        scroll.remove(item.text)
-        item.text.destroy()
-        rendered.delete(id)
-      }
     },
   }
 }

@@ -6,8 +6,6 @@ function define<const D extends Rpc.PortableDefinition>(definition: D): D {
   return definition
 }
 
-export const Role = z.enum(["user", "assistant"])
-
 export const CallState = z.enum(["connecting", "live", "closed", "error"])
 export type CallState = z.infer<typeof CallState>
 
@@ -32,11 +30,8 @@ export const GptLive = define({
         model: z.string(),
         voice: z.string(),
         voiceSessionID: z.string(),
-        voiceTitle: z.string(),
         /** 1 for the first call in this voice session. */
         call: z.number(),
-        /** The last lines of the previous call, for context in the UI. */
-        previous: z.array(z.object({ role: Role, text: z.string() })),
         /** Things to tell the user, e.g. a custom prompt that could not be read. */
         notices: z.array(z.string()).optional(),
       }),
@@ -76,14 +71,6 @@ export const GptLive = define({
         callID: z.string(),
         state: CallState,
         message: z.string().optional(),
-      }),
-    },
-    transcript: {
-      schema: z.object({
-        callID: z.string(),
-        role: Role,
-        text: z.string(),
-        final: z.boolean(),
       }),
     },
     task: {

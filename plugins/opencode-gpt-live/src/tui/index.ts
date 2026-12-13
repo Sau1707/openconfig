@@ -1,15 +1,13 @@
 import type { Plugin as PluginNamespace } from "@opencode/plugin/tui"
 
 import { VoiceController } from "./controller"
-import { Frames, footerBadge, transcriptPanel, useCore, voiceAura, voiceStrip, type Core, type View } from "./ui"
-
-const PANEL = "gptlive.transcript"
+import { Frames, footerBadge, useCore, voiceAura, voiceStrip, type Core } from "./ui"
 
 type Context = PluginNamespace.Context
 
 /** Actions that can have a keyboard shortcut, set with the `keybinds` plugin option. */
-type KeyAction = "toggle" | "stop" | "mute" | "panel"
-/** A key ("ctrl+s"), alternatives ("ctrl+y,f9" or ["ctrl+y", "f9"]), or false / "none" for no key. */
+type KeyAction = "toggle" | "stop" | "mute"
+/** A key ("ctrl+y"), alternatives ("ctrl+y,f9" or ["ctrl+y", "f9"]), or false / "none" for no key. */
 type KeyOption = string | readonly string[] | false
 
 const DEFAULT_KEYS: Record<KeyAction, KeyOption> = {
@@ -17,20 +15,7 @@ const DEFAULT_KEYS: Record<KeyAction, KeyOption> = {
   // (usually /voice) and follows OpenCode's leader pattern (v for voice).
   toggle: "<leader>v",
   mute: "ctrl+y",
-  panel: "ctrl+s",
   stop: false,
-}
-
-/** Resolves once `ready()` returns true, or after `timeout` milliseconds, whichever comes first. */
-function waitFor(ready: () => unknown, timeout: number, interval = 25) {
-  return new Promise<void>((resolve) => {
-    const started = Date.now()
-    const timer = setInterval(() => {
-      if (!ready() && Date.now() - started < timeout) return
-      clearInterval(timer)
-      resolve()
-    }, interval)
-  })
 }
 
 export function resolveKey(value: unknown, fallback: KeyOption): false | string {
@@ -50,7 +35,6 @@ export function createTuiPlugin(module: Core): PluginNamespace.Definition {
     id: "opencode-gpt-live.tui",
     setup(context: Context) {
       const options = context.options as {
-        panel?: boolean
         duck?: boolean
         keybinds?: Partial<Record<KeyAction, KeyOption>>
       }
@@ -60,7 +44,6 @@ export function createTuiPlugin(module: Core): PluginNamespace.Definition {
         duck: options.duck !== false,
       })
       const frames = new Frames(voice)
-      const autoPanel = options.panel !== false
 
       const currentSession = () => {
         const route = context.ui.router.current()
@@ -72,15 +55,7 @@ export function createTuiPlugin(module: Core): PluginNamespace.Definition {
         try {
           const location = context.location ?? context.data.location.default()
           const created = await context.client.session.create({ location })
-          const previous = context.renderer.currentFocusedEditor
           context.ui.router.navigate({ type: "session", sessionID: created.id })
-          // Wait for the new session's prompt to mount and take focus, so opening the panel
-          // hands focus back to it rather than to the home screen's (now gone) prompt.
-          const ready = () => {
-            const editor = context.renderer.currentFocusedEditor
-            return currentSession() === created.id && editor && editor !== previous && !editor.isDestroyed
-          }
-          await waitFor(ready, 2_000)
           return created.id
         } catch (error) {
           context.ui.toast.show({
@@ -95,44 +70,10 @@ export function createTuiPlugin(module: Core): PluginNamespace.Definition {
       const start = async () => {
         const sessionID = currentSession() ?? (await openNewSession())
         if (!sessionID) return
-        if (autoPanel) openPanelKeepingFocus()
         await voice.start(sessionID)
       }
 
-      // Close the transcript panel when a call ends normally; keep it open after a failure
-      // so the error stays readable.
-      let wasActive = false
-      const stopWatchingCall = voice.onChange(() => {
-        const active = voice.active
-        if (wasActive && !active && voice.state.phase === "idle" && context.ui.panel.current()?.name === PANEL)
-          context.ui.panel.close()
-        wasActive = active
-      })
-
-      // Opening a panel moves keyboard focus into it; hand focus back so typing still goes
-      // to the prompt during a call.
-      const openPanelKeepingFocus = () => {
-        const focused = context.renderer.currentFocusedEditor ?? context.renderer.currentFocusedRenderable
-        const opened = context.ui.panel.open(PANEL)
-        if (opened && focused && !focused.isDestroyed) {
-          setTimeout(() => {
-            if (!focused.isDestroyed) context.renderer.focusRenderable(focused)
-          }, 0)
-        }
-        return opened
-      }
-
       const toggle = () => (voice.active ? voice.stop() : start())
-
-      const togglePanel = () => {
-        if (context.ui.panel.current()?.name === PANEL) context.ui.panel.close()
-        else if (!openPanelKeepingFocus())
-          context.ui.toast.show({
-            title: "GPT-Live",
-            message: "Open a session to see the voice transcript.",
-            variant: "info",
-          })
-      }
 
       const disposers = [
         context.ui.slot({
@@ -170,15 +111,6 @@ export function createTuiPlugin(module: Core): PluginNamespace.Definition {
                   slash: { name: "voice-mute" },
                   run: () => voice.toggleMute(),
                 },
-                {
-                  id: "gptlive.panel",
-                  title: "Voice call: toggle transcript",
-                  group: "Voice",
-                  bind: key("panel"),
-                  palette: true,
-                  slash: { name: "voice-panel" },
-                  run: () => togglePanel(),
-                },
               ],
             }))
             return null
@@ -187,27 +119,6 @@ export function createTuiPlugin(module: Core): PluginNamespace.Definition {
         context.ui.slot({
           append: "session.composer.top",
           render: (input) => frames.mount(voiceStrip(context, voice, () => input.sessionID)),
-        }),
-        context.ui.slot({
-          append: "session.panel",
-          render: (panel) => {
-            const open = () => panel.name === PANEL
-            const view = transcriptPanel(context, voice, () => open() && voice.owns(panel.sessionID))
-            const gated: View = {
-              root: view.root,
-              animating: (now) => open() && view.animating(now),
-              interval: view.interval,
-              suspend: view.suspend,
-              dispose: view.dispose,
-              update(now) {
-                const show = open()
-                if (view.root.visible !== show) view.root.visible = show
-                if (show) view.update(now)
-                else view.suspend?.()
-              },
-            }
-            return frames.mount(gated)
-          },
         }),
         context.ui.slot({
           prepend: "sidebar.content",
@@ -237,7 +148,6 @@ export function createTuiPlugin(module: Core): PluginNamespace.Definition {
 
       return async () => {
         if (autostart) clearInterval(autostart)
-        stopWatchingCall()
         for (const dispose of disposers) dispose()
         await voice.dispose()
         frames.dispose()

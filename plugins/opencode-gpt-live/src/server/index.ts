@@ -371,8 +371,6 @@ export default Plugin.define({
                   )
                   .catch(() => undefined)
               },
-              transcript: (role, text, final) =>
-                void registration.events.emit("transcript", { callID: entry.callID, role, text, final }),
               task: (taskID, text, status, detail) =>
                 void registration.events.emit("task", defined({ callID: entry.callID, taskID, text, status, detail })),
               activity: (scope, busy, label) =>
@@ -402,9 +400,7 @@ export default Plugin.define({
           model: MODEL,
           voice,
           voiceSessionID: voiceSession.id,
-          voiceTitle,
           call: link.calls,
-          previous: previous.slice(-8),
           notices: [...livePrompt.notices, ...agentPrompt.notices],
         }
       },
