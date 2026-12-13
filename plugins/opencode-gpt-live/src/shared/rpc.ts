@@ -25,8 +25,6 @@ export const GptLive = define({
       input: z.object({
         sessionID: z.string(),
         sdp: z.string(),
-        /** Start a new voice session instead of continuing the linked one. */
-        fresh: z.boolean().optional(),
       }),
       output: z.object({
         callID: z.string(),

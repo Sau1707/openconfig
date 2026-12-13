@@ -238,9 +238,8 @@ export default Plugin.define({
           .catch(() => [])
         const project = ctx.location.project.canonical.split(/[\\/]/).findLast(Boolean) ?? "project"
 
-        // One voice session per main session, continued across calls unless a fresh one is requested.
         const linkKey = `link/${input.sessionID}`
-        let link = input.fresh ? undefined : ((await ctx.storage.get(linkKey)) as Link | undefined)
+        let link = (await ctx.storage.get(linkKey)) as Link | undefined
         let voiceTitle = link
           ? (
               (await ctx.session.get({ sessionID: link.voiceSessionID as never }).catch(() => undefined)) as

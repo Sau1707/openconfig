@@ -152,7 +152,7 @@ export class VoiceController {
     )
   }
 
-  async start(sessionID: string, fresh = false) {
+  async start(sessionID: string) {
     if (this.active || this.starting) return
     this.starting = true
     const session = this.context.data.session.get(sessionID) as { location?: Location } | undefined
@@ -187,7 +187,7 @@ export class VoiceController {
         duck: this.options.duck,
       })
       const call = await this.rpc().start(
-        { sessionID, sdp: offer, fresh },
+        { sessionID, sdp: offer },
         { location },
       )
       const past = call.previous.map((turn): Entry => ({

@@ -8,7 +8,7 @@ const PANEL = "gptlive.transcript"
 type Context = PluginNamespace.Context
 
 /** Actions that can have a keyboard shortcut, set with the `keybinds` plugin option. */
-type KeyAction = "toggle" | "stop" | "new" | "mute" | "panel"
+type KeyAction = "toggle" | "stop" | "mute" | "panel"
 /** A key ("ctrl+s"), alternatives ("ctrl+y,f9" or ["ctrl+y", "f9"]), or false / "none" for no key. */
 type KeyOption = string | readonly string[] | false
 
@@ -19,7 +19,6 @@ const DEFAULT_KEYS: Record<KeyAction, KeyOption> = {
   mute: "ctrl+y",
   panel: "ctrl+s",
   stop: false,
-  new: false,
 }
 
 /** Resolves once `ready()` returns true, or after `timeout` milliseconds, whichever comes first. */
@@ -93,11 +92,11 @@ export function createTuiPlugin(module: Core): PluginNamespace.Definition {
         }
       }
 
-      const start = async (fresh = false) => {
+      const start = async () => {
         const sessionID = currentSession() ?? (await openNewSession())
         if (!sessionID) return
         if (autoPanel) openPanelKeepingFocus()
-        await voice.start(sessionID, fresh)
+        await voice.start(sessionID)
       }
 
       // Close the transcript panel when a call ends normally; keep it open after a failure
@@ -124,11 +123,6 @@ export function createTuiPlugin(module: Core): PluginNamespace.Definition {
       }
 
       const toggle = () => (voice.active ? voice.stop() : start())
-
-      const startFresh = async () => {
-        if (voice.active) await voice.stop()
-        await start(true)
-      }
 
       const togglePanel = () => {
         if (context.ui.panel.current()?.name === PANEL) context.ui.panel.close()
@@ -166,16 +160,6 @@ export function createTuiPlugin(module: Core): PluginNamespace.Definition {
                   palette: true,
                   slash: { name: "voice-stop", aliases: ["hangup"] },
                   run: () => voice.stop(),
-                },
-                {
-                  id: "gptlive.new",
-                  title: "Voice call: start with a fresh voice session",
-                  description: "Forget earlier calls for this session and start over",
-                  group: "Voice",
-                  bind: key("new"),
-                  palette: true,
-                  slash: { name: "voice-new" },
-                  run: startFresh,
                 },
                 {
                   id: "gptlive.mute",

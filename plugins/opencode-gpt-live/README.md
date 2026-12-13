@@ -98,7 +98,6 @@ opens with the call and closes when the call ends.
 | `/voice-mute`  | <kbd>ctrl</kbd>+<kbd>y</kbd>              | Mute or unmute your microphone               |
 | `/voice-panel` | <kbd>ctrl</kbd>+<kbd>s</kbd>              | Show or hide the transcript panel            |
 | `/voice-stop`  |                                           | End the call (alias `/hangup`)               |
-| `/voice-new`   |                                           | Start a call with a fresh voice conversation |
 
 Every command is also in the <kbd>ctrl</kbd>+<kbd>p</kbd> palette. Keys can be changed; see
 [Configuration](#configuration).
@@ -135,7 +134,7 @@ Pass options with the object form of the plugin entry. Every option is optional.
 
 | Option                   | Default                                                    | Description                                                                                                          |
 | ------------------------ | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `keybinds`               | `{ toggle: "<leader>v", mute: "ctrl+y", panel: "ctrl+s" }` | Keys for `toggle`, `mute`, `panel`, `stop` and `new`. A key, a list of keys, or `false`.                             |
+| `keybinds`               | `{ toggle: "<leader>v", mute: "ctrl+y", panel: "ctrl+s" }` | Keys for `toggle`, `mute`, `panel` and `stop`. A key, a list of keys, or `false`.                                    |
 | `panel`                  | `true`                                                     | Open the transcript panel when a call starts.                                                                        |
 | `duck`                   | `true`                                                     | Turn other apps' audio down during calls and restore it afterwards.                                                  |
 | `instructions`           |                                                            | Extra instructions appended to GPT-Live's prompt, such as a preferred language or tone.                              |
