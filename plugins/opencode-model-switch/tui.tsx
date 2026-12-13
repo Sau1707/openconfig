@@ -24,26 +24,43 @@ export default Plugin.define({
       render() {
         const picker = promptPicker()
 
+        function select(modelID: string) {
+          const model = { providerID: "openai", modelID }
+          if (!picker) {
+            ctx.keymap.dispatch("model.list")
+            return
+          }
+          if (!picker.available(model)) {
+            ctx.ui.toast.show({ message: `${modelID} is unavailable`, variant: "warning" })
+            return
+          }
+          picker.set(model, { recent: true })
+        }
+
+        ctx.keymap.layer(() => ({
+          mode: "global",
+          priority: 10,
+          commands: [{
+            id: "opencode-model-switch.toggle",
+            title: "Toggle low/high model",
+            bind: "tab",
+            run() {
+              const current = ctx.ui.model.current()
+              select(current?.providerID === "openai" && current.modelID === "gpt-6.1-sol"
+                ? "gpt-6.3-astra" : "gpt-6.1-sol")
+            },
+          }],
+          bindings: ["opencode-model-switch.toggle"],
+        }))
+
         function button(label: string, modelID: string) {
           const model = { providerID: "openai", modelID }
           const active = () => {
             const current = ctx.ui.model.current()
             return current?.providerID === model.providerID && current.modelID === modelID
           }
-          function select() {
-            if (active()) return
-            if (!picker) {
-              ctx.keymap.dispatch("model.list")
-              return
-            }
-            if (!picker.available(model)) {
-              ctx.ui.toast.show({ message: `${modelID} is unavailable`, variant: "warning" })
-              return
-            }
-            picker.set(model, { recent: true })
-          }
           return (
-            <text fg={active() ? ctx.theme.text.base : ctx.theme.text.muted} onMouseDown={select}>
+            <text fg={active() ? ctx.theme.text.base : ctx.theme.text.muted} onMouseDown={() => select(modelID)}>
               {`[${label}]`}
             </text>
           )
