@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "OpenCode Theme Defaults",
+  "version": "1.0.0",
+  "description": "Use VS Code and system appearance by default in the local OpenCode Web UI.",
+  "content_scripts": [
+    {
+      "matches": ["http://127.0.0.1/*", "http://localhost/*"],
+      "include_globs": ["http://127.0.0.1:49374/*", "http://localhost:49374/*"],
+      "run_at": "document_start",
+      "js": ["defaults.js"]
+    }
+  ]
+}

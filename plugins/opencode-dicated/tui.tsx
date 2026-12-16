@@ -2,8 +2,16 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process"
 import { createInterface } from "node:readline"
 import { fileURLToPath } from "node:url"
 import { Plugin } from "@opencode/plugin/tui"
-import { createSignal, Show } from "solid-js"
+import { createSignal, onCleanup } from "solid-js"
 import { parseMessage, type Status } from "./session.ts"
+
+function Spinner() {
+  const frames = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+  const [frame, setFrame] = createSignal(0)
+  const timer = setInterval(() => setFrame(i => (i + 1) % frames.length), 90)
+  onCleanup(() => clearInterval(timer))
+  return <>{`[ ${frames[frame()]} ]`}</>
+}
 
 export default Plugin.define({
   id: "opencode-dicated",
@@ -130,17 +138,11 @@ export default Plugin.define({
     ctx.ui.slot({
       append: "prompt.footer.status",
       render: () => (
-        <box flexDirection="row" gap={1}>
-          <text fg={ctx.theme.text.base} onMouseDown={toggle}>
-            {status() === "loading" ? "[Dictation: loading…]"
-              : status() === "recording" ? "[Stop recording]"
-              : status() === "transcribing" ? "[Transcribing…]"
-              : transcript() ? "[Insert transcript]" : "[Record]"}
-          </text>
-          <Show when={status() !== "idle" || transcript()}>
-            <text fg={ctx.theme.text.base} onMouseDown={cancel}>[Cancel]</text>
-          </Show>
-        </box>
+        <text fg={ctx.theme.text.base} onMouseDown={toggle}>
+          {status() === "loading" || status() === "transcribing" ? <Spinner />
+            : status() === "recording" ? "[ ■ ]"
+            : transcript() ? "[Insert transcript]" : "[ 🎙︎ ]"}
+        </text>
       ),
     })
     return () => {
