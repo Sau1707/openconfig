@@ -1,5 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
+  "model": "openai/gpt-6.3-astra",
   "plugins": [
     "./plugins/openprojects",
     "./plugins/opencode-gpt-live",
@@ -19,6 +20,7 @@
   "providers": {
     "openai": {
       "models": {
+        "gpt-6.3-astra": { "settings": { "reasoningEffort": "medium" } },
         "gpt-6.3-astra-fast": { "disabled": true },
         "gpt-6.2-astra": { "disabled": true },
         "gpt-6.2-astra-fast": { "disabled": true },
