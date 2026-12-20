@@ -32,6 +32,7 @@ export default plugin.defineWindow((ctx) => {
     const version = store.Memory('history', 0);
     const catalog = store.Memory('projects', 0);
     const nativeHome = store.Memory('nativeHome', false);
+    const archiveScope = store.Memory('archive-scope', '');
     const since = store.Value('notifications-since', 0);
     if (!since.Get()) since.Set(ctx.GetService('System').Now());
 
@@ -215,16 +216,25 @@ export default plugin.defineWindow((ctx) => {
         return { chats, footer };
     }
 
-    function history(scope: string, active?: string) {
-        const { chats, footer } = loadChats(scope);
+    async function setArchived(id: string, archived: boolean) {
+        const result = await server.RequestAsync('PATCH', `/api/session/${server.EncodeUri(id)}`, { archived });
+        if (!result.ok) {
+            ctx.GetService('Toast').Error(archived ? 'Could not archive chat' : 'Could not restore chat', result.error);
+            return;
+        }
+        refresh();
+    }
+
+    function history(scope: string, archived: boolean, active?: string) {
+        const { chats, footer } = loadChats(`${scope}&archived=${archived}`);
         const busy = new Set(sessions.List().filter((session) => session.busy).map((session) => session.id));
         if (!chats.length) return ui.col({ h: historyHeight, w: 'full' }, [
-            footer ?? ui.text('No chats yet', { px: 8, color: 'text-weak', size: 13 })
+            footer ?? ui.text(archived ? 'No archived chats' : 'No chats yet', { px: 8, color: 'text-weak', size: 13 })
         ]);
         const count = chats.length + Number(!!footer);
         return ui.virtualList({
-            key: scope, w: 'full', h: historyHeight, gap: 2, estimatedRowHeight: 28, count,
-            version: JSON.stringify([scope, version.Get(), active, chats.length, ...busy]),
+            key: `${scope}:${archived}`, w: 'full', h: historyHeight, gap: 2, estimatedRowHeight: 28, count,
+            version: JSON.stringify([scope, archived, version.Get(), active, chats.length, ...busy]),
             rowKey: (index) => chats[index]?.id ?? 'footer',
             renderRow(index) {
                 const chat = chats[index];
@@ -232,15 +242,24 @@ export default plugin.defineWindow((ctx) => {
                 const title = chat.title || 'Untitled chat';
                 const pending = active !== chat.id && !busy.has(chat.id) && unread(chat);
                 return ui.row({
-                    key: chat.id, w: 'full', h: 28, px: 8, gap: 6, align: 'center', radius: 6,
-                    role: 'button', label: pending ? `${title}, unread` : title, help: title, focusable: true,
-                    fill: active === chat.id ? 'surface-selected' : undefined, hover: 'surface-hover',
-                    onPress: () => tabs.Open({ sessionId: chat.id })
+                    key: chat.id, w: 'full', h: 28, align: 'center', radius: 6,
+                    fill: active === chat.id ? 'surface-selected' : undefined, hover: 'surface-hover'
                 }, [
-                    ui.text(title, { grow: 1, minW: 0, truncate: true, size: 13 }),
-                    !!chat.time.archived && ui.text('Archived', { size: 11, color: 'text-weak' }),
-                    pending && ui.col({ w: 8, h: 8, radius: 4, fill: '#dc3545' }),
-                    busy.has(chat.id) && ui.loader({ size: 14, label: 'Running' })
+                    ui.row({
+                        grow: 1, minW: 0, h: 28, px: 8, gap: 6, align: 'center',
+                        role: 'button', label: pending ? `${title}, unread` : title, help: title, focusable: true,
+                        onPress: () => tabs.Open({ sessionId: chat.id })
+                    }, [
+                        ui.text(title, { grow: 1, minW: 0, truncate: true, size: 13 }),
+                        pending && ui.col({ w: 8, h: 8, radius: 4, fill: '#dc3545' }),
+                        busy.has(chat.id) && ui.loader({ size: 14, label: 'Running' })
+                    ]),
+                    ui.iconButton({
+                        icon: archived ? 'arrow-undo-down' : 'archive', size: 'small',
+                        label: `${archived ? 'Restore' : 'Archive'} ${title}`,
+                        help: archived ? 'Restore chat' : 'Archive chat',
+                        onPress: () => setArchived(chat.id, !archived)
+                    })
                 ]);
             }
         });
@@ -261,13 +280,25 @@ export default plugin.defineWindow((ctx) => {
                 ? `project=${server.EncodeUri(id)}`
                 : `directory=${server.EncodeUri(directory)}`;
             const name = project?.name || (project?.canonical || directory).split('/').pop() || directory;
+            const archived = archiveScope.Get() === scope;
+            const toggleLabel = archived ? 'Back to chats' : 'Show archived chats';
             return ui.col({ w: 'full', gap: 4, py: 6 }, [
                 ui.row({ w: 'full', pl: 8, gap: 6, align: 'center' }, [
                     projectIcon(project, 16),
-                    ui.text(name, { size: 13, weight: 'semibold', grow: 1, truncate: true, help: directory }),
-                    ui.iconButton({ icon: 'plus', label: `New chat in ${name}`, onPress: () => tabs.Open({ directory }) })
+                    ui.text(name, { size: 13, weight: 'semibold', grow: 1, minW: 0, truncate: true, help: directory }),
+                    ui.iconButton({
+                        icon: archived ? 'arrow-left' : 'archive', label: toggleLabel, help: toggleLabel,
+                        onPress: () => archiveScope.Set(archived ? '' : scope)
+                    }),
+                    ui.iconButton({
+                        icon: 'plus', label: `New chat in ${name}`,
+                        onPress() {
+                            archiveScope.Set('');
+                            tabs.Open({ directory });
+                        }
+                    })
                 ]),
-                history(scope, session?.id)
+                history(scope, archived, session?.id)
             ]);
         }
     });
