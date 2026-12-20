@@ -1,7 +1,47 @@
 ---
 name: javascript
-description: Use when implementing, debugging, or reviewing JavaScript and TypeScript code, web applications, Node.js services, and tooling.
+description: Use for JavaScript and TypeScript implementation, debugging, review, and Bun tooling, including bunfig.toml, linting, formatting, testing, and builds.
 ---
+
+## Bun
+
+- DO use Bun by default for new JavaScript and TypeScript projects.
+- DO respect existing runtime requirements, lockfiles, and project scripts.
+- DO use `bun install`, `bun add`, and `bun add -d` to manage dependencies.
+- PREFER `bun test`, `bun build`, `bun lint`, and `bun fmt` over separate tools.
+- DO run project scripts with `bun run <script>` and package binaries with `bunx`.
+- DO keep Bun-specific APIs out of browser code and libraries that support other runtimes.
+
+## Bun configuration
+
+Start with this `bunfig.toml` for Bun 1.5 or later:
+
+```toml
+[fmt]
+objectWrap = "collapse"
+printWidth = 120
+singleQuote = true
+tabWidth = 4
+trailingComma = "none"
+
+[lint]
+typeAware = true
+
+[lint.categories]
+all = "error"
+```
+
+- DO keep all lint categories enabled.
+- DO fix violations before adding exceptions.
+- DON'T copy another project's list of disabled rules.
+- DO scope exceptions to the affected files when possible.
+- DO enable required opt-in rules explicitly. `all` covers categories and skips some `bun/` and `bun:test/` rules.
+
+## Verification
+
+- DO use `bun fmt --check` to verify formatting without rewriting files.
+- DO run the project's lint, typecheck, test, and build scripts when available.
+- DO use `bun lint --no-script --max-warnings 0` inside a `lint` script to avoid recursion.
 
 ## General guidelines
 
@@ -15,7 +55,6 @@ description: Use when implementing, debugging, or reviewing JavaScript and TypeS
 - AVOID single-use helpers unless they clarify a meaningful boundary.
 - PREFER precise types, discriminated unions, and `unknown` with narrowing.
 - DO review the implementation for further simplification after verification.
-- DO preserve runtime compatibility; use Bun-specific APIs only in Bun projects.
 - DO validate unknown values at their owning boundary; avoid repeated validation.
 - DO add JSDoc to JavaScript functions; document TypeScript behavior when types are insufficient.
 
@@ -39,25 +78,7 @@ description: Use when implementing, debugging, or reviewing JavaScript and TypeS
 PREFER the usage of:
 
 - React & react-error-boundary
-- Vite & VitePlus
 - Tailwindcss
 - ReUI & Shadcn/ui
 - Lucide React
 - Tanstack
-
-## Oxlint and Oxfmt rules
-
-```vite.config.ts
-fmt: {
-    arrowParens: 'always',
-    ignorePatterns: ignoredPaths,
-    objectWrap: 'collapse',
-    printWidth: 120,
-    semi: true,
-    singleQuote: true,
-    sortImports: false,
-    sortPackageJson: false,
-    tabWidth: 4,
-    trailingComma: 'none'
-}
-```

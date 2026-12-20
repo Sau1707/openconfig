@@ -24,7 +24,7 @@ SKILLS:
 - DO load `rust` for Rust implementation, debugging, and review.
 - DO load `python` for Python implementation, debugging, and review.
 - DO load only language skills relevant to the current task, on demand.
-- DO load `javascript` for JavaScript and TypeScript implementation, debugging, and review.
+- DO load `javascript` for JavaScript, TypeScript, and Bun tooling, including `bunfig.toml`.
 - DO load `documentation` when writing, updating, reviewing, or organizing any documentation.
 - DO load `markdown` for Markdown writing, editing, cleanup, and review, including README.md and AGENTS.md.
 
