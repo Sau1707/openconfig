@@ -3,3 +3,6 @@ name = "Project chats"
 version = "0.1.0"
 contract = "1.22"
 entry = "init.ts"
+
+[[stores]]
+name = "notifications-since"
