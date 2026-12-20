@@ -41,11 +41,6 @@
   "experimental": {
     "image_generate": { "model": "openai/gpt-image-2.6-sunburst" }
   },
-  "compaction": {
-    "auto": true,
-    "buffer": "52%",
-    "keep": { "tokens": 15000 }
-  },
   "agents": {
     "general": { "model": "openai/gpt-6.1-sol#medium" },
     "explore": { "model": "openai/gpt-6.1-sol#medium" },
