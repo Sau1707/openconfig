@@ -2,20 +2,8 @@
   "$schema": "https://opencode.ai/config.json",
   "model": "openai/gpt-6.3-astra",
   "plugins": [
-    "./plugins/openprojects",
-    "./plugins/opencode-gpt-live",
-    "./plugins/opencode-dicated",
-    {
-      "package": "./plugins/opencode-desktop",
-      "options": {
-        "appearance": {
-          "theme": "vscode",
-          "tabLayout": "vertical",
-          "zoom": 110,
-          "compact": true
-        }
-      }
-    }
+    "./plugins/project-chats",
+    "./plugins/opencode-gpt-live"
   ],
   "providers": {
     "openai": {

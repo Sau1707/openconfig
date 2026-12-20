@@ -5,8 +5,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "exports": {
-    "./tui": "./tui.tsx",
-    "./gui-experimental": "./gui-experimental.cjs"
+    "./tui": "./tui.tsx"
   },
   "scripts": {
     "test": "bun test",

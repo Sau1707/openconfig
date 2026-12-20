@@ -1,8 +1,0 @@
-{
-  "name": "opencode-desktop",
-  "version": "0.1.0",
-  "private": true,
-  "exports": {
-    "./gui-experimental": "./gui-experimental.cjs"
-  }
-}

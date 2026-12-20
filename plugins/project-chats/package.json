@@ -1,0 +1,8 @@
+{
+  "name": "project-chats",
+  "version": "0.1.0",
+  "private": true,
+  "exports": {
+    "./gui-experimental": "./plugin.toml"
+  }
+}

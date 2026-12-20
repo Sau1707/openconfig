@@ -1,10 +1,10 @@
 # opencode-dicated
 
-Local Linux voice dictation for OpenCode Desktop and the terminal UI.
+Local Linux voice dictation for the OpenCode terminal UI.
 
 ## Requirements
 
-- OpenCode V2 with the TUI plugin API or Desktop's experimental GUI plugin API.
+- OpenCode V2 with the TUI plugin API.
 - Bun 1.4.3 or newer on `PATH`.
 - Ubuntu/Debian Linux, x64 or arm64, with a working PipeWire microphone.
 - `pw-record` (Ubuntu package `pipewire-bin`), `wpctl` (`wireplumber`), and `unzip`.
@@ -13,7 +13,7 @@ The first recording downloads the Whistle model (~17 MB) and compatible native e
 
 ## Install
 
-Keep this folder under your OpenCode configuration's `plugins/` directory. Add this entry to global `opencode.json` for Desktop and `cli.json` for the terminal. Merge it with any existing plugins.
+Keep this folder under your OpenCode configuration's `plugins/` directory. Add this entry to the global `cli.json`. Merge it with any existing plugins.
 
 ```json
 {
@@ -21,7 +21,7 @@ Keep this folder under your OpenCode configuration's `plugins/` directory. Add t
 }
 ```
 
-Both interfaces run the helper locally without a build. If Desktop cannot find Bun, set `bun` to its absolute path.
+The terminal runs the helper locally without a build. If it cannot find Bun, set `bun` to its absolute path.
 
 Optional configuration:
 
@@ -38,9 +38,9 @@ Optional configuration:
 
 ## Use
 
-Click the microphone beside Send in Desktop or in the terminal prompt footer. You can also press **Ctrl+Alt+D** or invoke `/dictate`. Click **Stop recording** or use the shortcut again to transcribe. Recording also stops after 30 seconds. **Cancel** or `/dictate-cancel` discards the recording or pending transcript.
+Click the microphone in the terminal prompt footer. You can also press **Ctrl+Alt+D** or invoke `/dictate`. Click **Stop recording** or use the shortcut again to transcribe. Recording also stops after 30 seconds. **Cancel** or `/dictate-cancel` discards the recording or pending transcript.
 
-Desktop inserts text into the original prompt if its tab and window are active. The terminal requires the original editor to have focus. Otherwise, return to that prompt and click **Insert transcript** or use the shortcut. Nothing is automatically submitted, and the clipboard is not used.
+The terminal inserts text into the original prompt if it still has focus. Otherwise, return to that prompt and click **Insert transcript** or use the shortcut. Nothing is automatically submitted, and the clipboard is not used.
 
 The default system audio output is muted while recording; the microphone stays active. Its previous mute state is restored when recording stops, is cancelled, or fails, before transcription starts. Volume levels are unchanged. If muting fails, recording does not start. Force-killing the helper can prevent restoration.
 
