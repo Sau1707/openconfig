@@ -18,7 +18,7 @@ type Chat = {
 type Page = { data: Chat[]; cursor: { next?: string | null } };
 
 const homeFolders = [
-    'longlink', 'linklong', 'videos', 'vitetheme', 'core', 'openconfig',
+    'longlink', 'linklong', 'videos', 'core', 'openconfig',
     'ezstorage', 'ch', 'swisstenders', 'swissarch', 'swissimmo'
 ];
 
