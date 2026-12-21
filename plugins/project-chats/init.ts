@@ -61,7 +61,7 @@ export default plugin.defineWindow((ctx) => {
     }
     app.VisibilityChanged.Connect(shown => {
         visible = shown;
-        if (shown) refreshGit();
+        refreshGit();
     });
     setInterval(refreshGit, 20000);
     const refresh = () => version.Set(version.Get() + 1);
@@ -198,6 +198,28 @@ export default plugin.defineWindow((ctx) => {
 
     function home(width: number, height: number) {
         const available = projects();
+        const saved = projectOrder.Get();
+        const order = Array<string>(6 * 5 - 1).fill('');
+        (saved.length ? saved : homeFolders).forEach((folder, i) => {
+            const index = saved.length === order.length ? i : (Math.floor(i / 4) + 1) * 6 + i % 4 + 1;
+            if (index < order.length && homeFolders.includes(folder)) order[index] = folder;
+        });
+        for (const folder of homeFolders) {
+            if (!order.includes(folder)) order[order.indexOf('')] = folder;
+        }
+        const projectsBySlot = order.map(folder => folder ? available.find(item =>
+            item.canonical.endsWith(`/Documents/${folder}`)) : undefined);
+        if (!projectsBySlot.some(Boolean)) return null;
+
+        function activateSlot(index: number) {
+            if (index === order.length) {
+                ctx.GetService('Layout').OpenProject(server.IsLocal() ? 'local' : app.Route().server || 'local');
+                return;
+            }
+            const project = projectsBySlot[index];
+            if (project) openProject(project.canonical);
+        }
+
         const compact = height < 660 || width < 700;
         const size = compact ? 32 : 40;
         const gap = compact ? 16 : 22;
@@ -214,7 +236,9 @@ export default plugin.defineWindow((ctx) => {
         }
         const tiles: UiNode[] = [];
         const { from, to } = drag.Get();
-        function tile(key: string, name: string, icon: UiNode, onPress: () => void, directory?: string) {
+        function tile(key: string, name: string, icon: UiNode, directory?: string) {
+            const index = tiles.length;
+            const onPress = () => activateSlot(index);
             const count = counts.get(key) ?? 0;
             const busy = running.has(key);
             const status = directory && server.IsLocal() ? server.Resource<{ data: unknown[] }>(
@@ -224,8 +248,8 @@ export default plugin.defineWindow((ctx) => {
             const changes = dirty ? ', uncommitted changes' : '';
             const label = name + changes + (count ? `, ${count} unread` : '') + (busy ? ', running' : '');
             const help = (directory ?? name) + changes;
-            const active = tiles.length === to;
-            return ui.col({ key, h: rowHeight, align: 'center', gap: 8, opacity: tiles.length === from ? 0.45 : 1 }, [
+            const active = index === to;
+            return ui.col({ key, h: rowHeight, align: 'center', gap: 8, opacity: index === from ? 0.45 : 1 }, [
                 ui.col({
                     role: 'button', label, help, focusable: true, cursor: 'pointer', onPress,
                     w: square, h: square, center: true, radius: 14,
@@ -250,18 +274,6 @@ export default plugin.defineWindow((ctx) => {
                 directory && ui.row({ cursor: 'pointer', onPress }, [ui.text(name, { size: 14, truncate: true })])
             ]);
         }
-        const saved = projectOrder.Get();
-        const order = Array<string>(6 * 5 - 1).fill('');
-        (saved.length ? saved : homeFolders).forEach((folder, i) => {
-            const index = saved.length === order.length ? i : (Math.floor(i / 4) + 1) * 6 + i % 4 + 1;
-            if (index < order.length && homeFolders.includes(folder)) order[index] = folder;
-        });
-        for (const folder of homeFolders) {
-            if (!order.includes(folder)) order[order.indexOf('')] = folder;
-        }
-        const projectsBySlot = order.map(folder => folder ? available.find(item =>
-            item.canonical.endsWith(`/Documents/${folder}`)) : undefined);
-        if (!projectsBySlot.some(Boolean)) return null;
         for (const [index, project] of projectsBySlot.entries()) {
             if (!project) {
                 tiles.push(ui.col({ key: `empty-${index}`, h: rowHeight, align: 'center' }, [
@@ -272,11 +284,9 @@ export default plugin.defineWindow((ctx) => {
                 ]));
                 continue;
             }
-            tiles.push(tile(project.id, project.name || order[index], projectIcon(project, size),
-                () => openProject(project.canonical), project.canonical));
+            tiles.push(tile(project.id, project.name || order[index], projectIcon(project, size), project.canonical));
         }
-        const openFolder = () => ctx.GetService('Layout').OpenProject(server.IsLocal() ? 'local' : app.Route().server || 'local');
-        tiles.push(tile('open', 'Open folder', ui.icon('plus', { size: 24, color: 'text-weak' }), openFolder));
+        tiles.push(tile('open', 'Open folder', ui.icon('plus', { size: 24, color: 'text-weak' })));
         const gridHeight = Math.ceil((order.length + 1) / cols) * (rowHeight + gap) - gap;
         function onDrag({ phase, fx, fy, cancelled }: UiEvent) {
             if (cancelled) {
@@ -299,19 +309,15 @@ export default plugin.defineWindow((ctx) => {
             if (!start) return;
             const source = start.index;
             const target = index < order.length && fx > 0 && fx < 1 && fy > 0 && fy < 1 ? index : -1;
-            const moved = drag.Get().from === source || Math.hypot(x - start.x, y - start.y) >= 6;
+            const current = drag.Get();
+            const moved = current.from === source || Math.hypot(x - start.x, y - start.y) >= 6;
             if (phase === 'move') {
                 if (!moved || source === order.length) return;
-                if (drag.Get().to !== target || drag.Get().from !== source) drag.Set({ from: source, to: target });
+                if (current.to !== target || current.from !== source) drag.Set({ from: source, to: target });
                 return;
             }
             start = undefined;
-            if (!moved && source === index) {
-                if (source === order.length) return openFolder();
-                const project = projectsBySlot[source];
-                if (project) openProject(project.canonical);
-                return;
-            }
+            if (!moved && source === index) return activateSlot(source);
             drag.Set({ from: -1, to: -1 });
             if (source === order.length || target < 0 || source === target) return;
             [order[source], order[target]] = [order[target], order[source]];
