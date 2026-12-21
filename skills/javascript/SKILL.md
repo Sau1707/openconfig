@@ -21,21 +21,22 @@ Start with this `bunfig.toml` for Bun 1.5 or later:
 objectWrap = "collapse"
 printWidth = 120
 singleQuote = true
+sortImports = true
 tabWidth = 4
 trailingComma = "none"
 
 [lint]
 typeAware = true
 
-[lint.categories]
-all = "error"
+[lint.rules]
+"bun/format" = "error"
 ```
 
-- DO keep all lint categories enabled.
+- DO use Bun's default lint rules as the baseline.
 - DO fix violations before adding exceptions.
+- DO enable required opt-in rules explicitly.
 - DON'T copy another project's list of disabled rules.
 - DO scope exceptions to the affected files when possible.
-- DO enable required opt-in rules explicitly. `all` covers categories and skips some `bun/` and `bun:test/` rules.
 
 ## Verification
 
