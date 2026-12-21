@@ -3,23 +3,20 @@ const path = require('node:path')
 const vscode = require('vscode')
 const { connect, executable, list, archive } = require('./service')
 
-/** A reconnected Linux terminal keeps its process, but can lose its launch options. */
-async function processKey(tab) {
+/** VS Code can revive a terminal with a new PID and omit its original launch options. */
+async function sessionId(tab) {
     const pid = await tab.processId
     if (!pid) return
-    try {
-        const stat = await fs.readFile(`/proc/${pid}/stat`, 'utf8')
-        const started = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19]
-        return `terminal:${pid}:${started}`
-    } catch {
-        return undefined
-    }
+    const args = await fs.readFile(`/proc/${pid}/cmdline`, 'utf8').catch(() => '')
+    const [program, flag, id] = args.split('\0')
+    if (program === executable && flag === '--session' && /^ses_[a-zA-Z0-9]+$/.test(id)) return id
 }
 
 function registerPanel(context, actions) {
     const { workspace, window, commands } = vscode
     const state = context.workspaceState
     const tabs = new Map()
+    const restoring = new Map()
     const changed = new vscode.EventEmitter()
     const archived = new vscode.TreeItem('Archived sessions', vscode.TreeItemCollapsibleState.Collapsed)
     archived.id = 'archives'
@@ -80,46 +77,35 @@ function registerPanel(context, actions) {
         }
     })
 
-    function track(tab, chat) {
-        tabs.set(tab, chat)
-        processKey(tab).then(key => {
-            if (key && tabs.has(tab)) {
-                chat.key = key
-                return state.update(key, { id: chat.id, location: { directory: chat.location.directory } })
-            }
-        })
-    }
-
-    /** VS Code can relaunch a terminal with a new PID when returning to a folder. */
-    async function revived(tab) {
-        if (!root || !tab.name.startsWith(`${path.basename(root)} · `)) return
-        const pid = await tab.processId
-        const args = await fs.readFile(`/proc/${pid}/cmdline`, 'utf8').catch(() => '')
-        const [, flag, id] = args.split('\0')
-        if (flag !== '--session' || !id) return
-        return state.keys().find(key => key.startsWith('terminal:') && state.get(key)?.id === id)
-    }
-
-    async function reconnect(tab) {
-        if (tabs.has(tab)) return
-        const key = await processKey(tab)
-        if (!key || tabs.has(tab)) return
-        const previous = state.get(key) ? key : await revived(tab)
-        const chat = previous && state.get(previous)
-        if (!chat || chat.location.directory !== root || tab.exitStatus || tabs.has(tab)) return
-        tabs.set(tab, { ...chat, key })
-        if (previous !== key) {
-            await state.update(key, chat)
-            await state.update(previous, undefined)
-        }
-        if (tab === window.activeTerminal) await activate(chat)
-    }
-
     function find(id) {
         return [...tabs].find(([tab, chat]) => chat.id === id && !tab.exitStatus)?.[0]
     }
 
+    function reconnect(tab) {
+        if (!root || tabs.has(tab) || restoring.has(tab) || !tab.name.startsWith(`${path.basename(root)} · `)) return
+        const pending = sessionId(tab).then(async id => {
+            if (!id || tab.exitStatus || tabs.has(tab)) return
+            const existing = find(id)
+            if (existing) {
+                const duplicate = tab === window.activeTerminal ? existing : tab
+                tabs.delete(duplicate)
+                duplicate.dispose()
+                if (duplicate === tab) return
+            }
+            const chat = { id, location: { directory: root } }
+            tabs.set(tab, chat)
+            if (tab === window.activeTerminal) await activate(chat)
+        }).finally(() => restoring.delete(tab))
+        restoring.set(tab, pending)
+    }
+
+    function restore() {
+        window.terminals.forEach(reconnect)
+        return Promise.all(restoring.values())
+    }
+
     async function open(chat) {
+        await restore()
         let tab = find(chat.id)
         if (!tab) {
             const folder = chat.location.directory
@@ -128,7 +114,7 @@ function registerPanel(context, actions) {
                 cwd: folder, shellPath: executable, shellArgs: ['--session', chat.id],
                 location: vscode.TerminalLocation.Panel, isTransient: false
             })
-            track(tab, chat)
+            tabs.set(tab, chat)
         }
         tab.show()
         await activate(chat)
@@ -154,8 +140,6 @@ function registerPanel(context, actions) {
         const chat = tabs.get(tab)
         if (!chat) return
         tabs.delete(tab)
-        if (tab.exitStatus?.reason === vscode.TerminalExitReason.Shutdown) return
-        if (chat.key) await state.update(chat.key, undefined)
         if (tab.exitStatus?.reason !== vscode.TerminalExitReason.User || find(chat.id)) return
         try {
             await close(chat)
@@ -184,16 +168,24 @@ function registerPanel(context, actions) {
         ...['code', 'changes', 'github'].map(action => commands.registerCommand(`projectChats.${action}`, () =>
             current.folder ? actions.open(action, current.folder, current.id) : commands.executeCommand('projectChats.projects')))
     )
-    const restored = Promise.all(window.terminals.map(reconnect))
+    window.terminals.forEach(reconnect)
     watch()
 
     return async function show(folder = current.folder, id) {
         if (!folder) return commands.executeCommand('projectChats.projects')
-        await restored
+        await restore()
         const target = id || (folder === current.folder && current.id)
-        const chats = await history(folder, false)
-        const chat = chats.find(c => c.id === target) || chats.find(c => find(c.id)) || chats[0]
-        if (id && chat?.id !== id) throw Error('This session is unavailable. Check Archived sessions in OpenCode.')
+        if (target && find(target)) return open({ id: target, location: { directory: folder } })
+        if (target) {
+            const result = await request(`session/${encodeURIComponent(target)}`).catch(error => {
+                if (error.status !== 404) throw error
+            })
+            const chat = result?.data
+            if (chat?.location.directory === folder && !chat.time.archived) return open(chat)
+            if (id) throw Error('This session is unavailable. Check Archived sessions in OpenCode.')
+        }
+        const query = `directory=${encodeURIComponent(folder)}&parentID=null&archived=false&order=desc&limit=1`
+        const [chat] = (await request(`session?${query}`)).data
         if (chat) await open(chat)
         else await create(folder)
     }

@@ -5,6 +5,7 @@ const os = require('node:os')
 const { randomBytes } = require('node:crypto')
 const { connect, list, locationQuery } = require('./service')
 const { registerPanel } = require('./panel')
+const { registerShell } = require('./shell')
 
 const favorites = ['longlink', 'linklong', 'videos', 'core', 'openconfig', 'ezstorage', 'ch', 'swisstenders', 'swissarch', 'swissimmo']
 const { window, commands, workspace, Uri } = vscode
@@ -16,9 +17,10 @@ async function activate(context) {
     const root = !workspace.workspaceFile && workspace.workspaceFolders?.[0]?.uri.fsPath
     const since = store.get('since', Date.now())
     if (!store.get('since')) await store.update('since', since)
-    let sidebar, timer, api
+    let sidebar, timer, api, cached
     let projects = []
     let queue = Promise.resolve()
+    registerShell(context, root)
 
     const terminal = registerPanel(context, {
         unread,
@@ -58,14 +60,7 @@ async function activate(context) {
 
     async function reveal(state) {
         const uri = Uri.file(state.folder)
-        try {
-            if (state.diff) await changes(uri)
-            else {
-                await showEditor(uri)
-            }
-        } finally {
-            await terminal(state.folder, state.id)
-        }
+        await Promise.all([state.diff ? changes(uri) : showEditor(uri), terminal(state.folder, state.id)])
     }
 
     async function showEditor(root) {
@@ -126,8 +121,7 @@ async function activate(context) {
     }
 
     async function dashboard(active) {
-        await catalog()
-        const recent = await list(api, 'archived=false', since)
+        const [recent] = await Promise.all([list(api, 'archived=false', since), catalog()])
         const tiles = await Promise.all(projects.map(async item => {
             const folder = item.canonical
             const sessions = recent.filter(chat => chat.projectID === item.id || chat.location.directory === folder)
@@ -173,6 +167,10 @@ async function activate(context) {
     }
 
     function dispatch(msg = {}) {
+        if (msg.action === 'ready' && cached) sidebar?.webview.postMessage({ data: cached })
+        if (msg.action === 'project' && sidebar?.visible) {
+            return handle(msg).catch(error => window.showErrorMessage(error.message))
+        }
         queue = queue.then(async () => {
             if (!sidebar?.visible) return
             clearTimeout(timer)
@@ -181,9 +179,9 @@ async function activate(context) {
                 await handle(msg)
                 if (!sidebar?.visible) return
                 const active = (await api('session/active')).data
-                const data = await dashboard(active)
+                cached = await dashboard(active)
                 if (!sidebar?.visible) return
-                sidebar.webview.postMessage({ data })
+                sidebar.webview.postMessage({ data: cached })
                 timer = setTimeout(dispatch, 15000)
             } catch (error) {
                 api = undefined
@@ -216,7 +214,8 @@ async function activate(context) {
     }
 
     context.subscriptions.push(
-        window.registerWebviewViewProvider('projectChats.sidebar', { resolveWebviewView: attach }),
+        window.registerWebviewViewProvider('projectChats.sidebar', { resolveWebviewView: attach },
+            { webviewOptions: { retainContextWhenHidden: true } }),
         commands.registerCommand('projectChats.projects', show),
         commands.registerCommand('projectChats.chat', () => terminal()),
         { dispose: () => clearTimeout(timer) })
@@ -232,8 +231,10 @@ async function activate(context) {
     }
     const pending = root && store.get(`open:${root}`)
     if (pending) {
-        await store.update(`open:${root}`, undefined)
-        if (Date.now() - pending.time < 120000) await reveal(pending)
+        await Promise.all([
+            store.update(`open:${root}`, undefined),
+            Date.now() - pending.time < 120000 && reveal(pending)
+        ])
     } else if (!workspace.workspaceFolders?.length && !window.activeTextEditor) show()
 }
 

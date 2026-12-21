@@ -7,13 +7,22 @@ const exec = promisify(require('node:child_process').execFile)
 const binary = path.join(os.homedir(), '.opencode/bin/opencode')
 const executable = fs.existsSync(binary) ? binary : 'opencode'
 const environment = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
-    key !== 'ELECTRON_RUN_AS_NODE' && !key.startsWith('VSCODE_')))
+    !key.startsWith('VSCODE_') && !['STY', 'ELECTRON_RUN_AS_NODE', 'WINDOW'].includes(key)))
 const state = process.env.XDG_STATE_HOME || path.join(os.homedir(), '.local/state')
 
 /** Keep local service credentials in the extension host. */
 async function connect() {
-    await exec(executable, ['api', 'get', '/api/info'], { timeout: 15000, env: environment })
-    const { url, password } = JSON.parse(await fs.promises.readFile(path.join(state, 'opencode/service.json'), 'utf8'))
+    const registration = path.join(state, 'opencode/service.json')
+    const read = async () => JSON.parse(await fs.promises.readFile(registration, 'utf8'))
+    let service
+    try {
+        service = await read()
+        process.kill(service.pid, 0)
+    } catch {
+        await exec(executable, ['api', 'get', '/api/info'], { timeout: 15000, env: environment })
+        service = await read()
+    }
+    const { url, password } = service
     if (!/^http:\/\/127\.0\.0\.1:\d+\/?$/.test(url) || !password) throw Error('Expected a local OpenCode service')
     const authorization = 'Basic ' + Buffer.from(`opencode:${password}`).toString('base64')
     return async function request(route, body, method = body === undefined ? 'GET' : 'POST') {
@@ -22,7 +31,11 @@ async function connect() {
             headers: { authorization, 'content-type': 'application/json' },
             body: JSON.stringify(body)
         })
-        if (!response.ok) throw Error(`OpenCode ${method} ${route.split('?')[0]}: ${response.status}`)
+        if (!response.ok) {
+            const error = Error(`OpenCode ${method} ${route.split('?')[0]}: ${response.status}`)
+            error.status = response.status
+            throw error
+        }
         if (method === 'GET' || route === 'session') return response.json()
         await response.body?.cancel()
     }
@@ -65,4 +78,4 @@ function locationQuery(directory) {
     return new URLSearchParams({ 'location[directory]': directory }).toString()
 }
 
-module.exports = { executable, connect, list, archive, locationQuery }
+module.exports = { executable, environment, connect, list, archive, locationQuery }
