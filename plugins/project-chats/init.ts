@@ -16,6 +16,7 @@ type Chat = {
     time: { updated: number; archived?: number; idle?: number; busy?: number; viewed?: number };
 };
 type Page = { data: Chat[]; cursor: { next?: string | null } };
+type HomeView = 'grid' | 'native' | { moving: string };
 
 const homeFolders = [
     'longlink', 'linklong', 'videos', 'core', 'openconfig',
@@ -28,10 +29,12 @@ export default plugin.defineWindow((ctx) => {
     const sessions = ctx.GetService('Sessions');
     const app = ctx.GetService('App');
     const composer = ctx.GetService('Composer');
+    const workspace = ctx.GetService('Workspace');
     const store = ctx.GetService('Store');
     const version = store.Memory('history', 0);
     const catalog = store.Memory('projects', 0);
-    const nativeHome = store.Memory('nativeHome', false);
+    const homeView = store.Memory<HomeView>('home-view', 'grid');
+    const projectOrder = store.Value<string[]>('project-order', []);
     const archiveScope = store.Memory('archive-scope', '');
     const since = store.Value('notifications-since', 0);
     if (!since.Get()) since.Set(ctx.GetService('System').Now());
@@ -41,7 +44,7 @@ export default plugin.defineWindow((ctx) => {
             (time.idle ?? 0) > Math.max(since.Get(), time.viewed ?? 0, time.busy ?? 0);
     }
     app.RouteChanged.Connect(() => {
-        if (app.Route().kind !== 'home') nativeHome.Set(false);
+        if (app.Route().kind !== 'home') homeView.Set('grid');
     });
     const refresh = () => version.Set(version.Get() + 1);
 
@@ -53,16 +56,11 @@ export default plugin.defineWindow((ctx) => {
         at: 'window.overlay',
         render(_view, { width, height }) {
             if (height) historyHeight = Math.max(30, height - sidebarChrome);
-            if (app.Route().kind !== 'home' || nativeHome.Get() || !width || !height) return null;
-            return home(width, height);
+            if (app.Route().kind !== 'home' || !width || !height) return null;
+            const view = homeView.Get();
+            return view === 'native' ? null : home(width, height, view);
         }
     });
-
-    function projectDirectory() {
-        const route = app.Route();
-        if (route.kind === 'session') return sessions.Routed()?.directory || route.directory;
-        if (route.kind === 'draft') return composer.Directory() || route.directory;
-    }
 
     const shortcuts = [
         { title: 'Commit', prompt: 'Commit the changes from this chat. Preserve unrelated work and do not push.' },
@@ -99,11 +97,31 @@ export default plugin.defineWindow((ctx) => {
                     prepare(choice);
                 }
             }
+            async function openInCode() {
+                const code = workspace.OpenInApps().find(app =>
+                    app.id === 'vscode' || app.name === 'Visual Studio Code' || app.name === 'VS Code'
+                );
+                if (!code) {
+                    ctx.GetService('Toast').Error('VS Code was not found');
+                    return;
+                }
+                const route = app.Route();
+                if (route.kind === 'session' && route.sessionId) {
+                    const result = await app.WriteDataFileAsync('vscode.json', JSON.stringify({
+                        directory, sessionId: route.sessionId
+                    }));
+                    if (!result.ok) ctx.GetService('Toast').Error('Could not send chat to VS Code', result.error);
+                }
+                workspace.OpenIn(code.id, directory);
+            }
             return ui.row({ gap: 6 }, [
                 ...shortcuts.map(({ title, prompt, help }) => ui.button({
                     text: title, size: 'small', help, onPress: () => prepare(prompt)
                 })),
-                ui.button({ key: 'all-commands', text: 'All', size: 'small', menuTrigger: true, onPress: showAll })
+                ui.button({ key: 'all-commands', text: 'All', size: 'small', menuTrigger: true, onPress: showAll }),
+                server.IsLocal() && !!directory && ui.button({
+                    text: 'VS Code', size: 'small', help: 'Open project and chat in VS Code', onPress: openInCode
+                })
             ]);
         }
     });
@@ -127,50 +145,96 @@ export default plugin.defineWindow((ctx) => {
         return src ? ui.image({ src, w: size, h: size, fit: 'contain' }, fallback) : fallback;
     }
 
-    function home(width: number, height: number) {
+    function home(width: number, height: number, view: Exclude<HomeView, 'native'>) {
         const available = projects();
-        const cols = width >= 620 ? 4 : width >= 420 ? 3 : 2;
         const compact = height < 600 || width < 620;
         const size = compact ? 32 : 40;
         const square = compact ? 62 : 96;
         const gap = compact ? 16 : 26;
+        const cols = width >= 620 ? 4 : width >= 420 ? 3 : width >= 216 ? 2 : 1;
         const gridWidth = Math.min(width - 32, cols * (square + 16 + gap) - gap);
         const rowHeight = square + 28;
         const { chats } = loadChats('archived=false', since.Get());
+        const running = new Set(sessions.List().filter(session => session.busy).map(session => session.projectId));
         const counts = new Map<string, number>();
         for (const chat of chats) {
             if (unread(chat)) counts.set(chat.projectID, (counts.get(chat.projectID) ?? 0) + 1);
         }
         const tiles: UiNode[] = [];
-        function tile(key: string, name: string, icon: UiNode, onPress: () => void, help?: string) {
+        const editing = view !== 'grid';
+        const selected = editing ? view.moving : '';
+        function tile(key: string, name: string, icon: UiNode, onPress: () => void, help = name, folder?: string) {
             const count = counts.get(key) ?? 0;
-            const label = count ? `${name}, ${count} unread` : name;
-            const open = key === 'open';
-            tiles.push(ui.col({ key, h: rowHeight, align: 'center', gap: 8 }, [
+            const busy = running.has(key);
+            const label = name + (count ? `, ${count} unread` : '') + (busy ? ', running' : '');
+            const active = folder === selected;
+            return ui.col({ key, h: rowHeight, align: 'center', gap: 8 }, [
                 ui.col({
-                    role: 'button', label, help: help ?? name, focusable: true, cursor: 'pointer',
-                    w: square, h: square, center: true, radius: 14, borderWidth: 1, border: 'border-weak',
-                    fill: open ? undefined : 'surface-2', hover: 'surface-3', press: 'surface-press', onPress
+                    role: 'button', label, help, focusable: true, cursor: 'pointer', onPress,
+                    w: square, h: square, center: true, radius: 14,
+                    borderWidth: active ? 3 : 1, border: active ? '#649fff' : 'border-weak',
+                    fill: folder ? 'surface-2' : undefined, hover: 'surface-3', press: 'surface-press'
                 }, [
                     icon,
+                    busy && ui.row({
+                        pin: { top: -8, left: compact ? 0 : -10 }, w: 24, h: 24, center: true, radius: 12,
+                        fill: 'surface-2', border: 'bg-base', borderWidth: 2
+                    }, [
+                        ui.loader({ size: 16, label: 'Running' })
+                    ]),
                     count > 0 && ui.row({
                         pin: { top: -8, right: -10 }, minW: 24, h: 24, px: 5, center: true,
                         radius: 12, fill: '#dc3545', border: 'bg-base', borderWidth: 2
                     }, [ui.text(count > 99 ? '99+' : String(count), { size: 12, weight: 'semibold', color: '#ffffff' })])
                 ]),
-                !open && ui.row({ cursor: 'pointer', onPress }, [ui.text(name, { size: 14, truncate: true })])
-            ]));
+                folder && ui.row({ cursor: 'pointer', onPress }, [ui.text(name, { size: 14, truncate: true })])
+            ]);
         }
+        const order = projectOrder.Get().map(folder => homeFolders.includes(folder) ? folder : '');
         for (const folder of homeFolders) {
-            const project = available.find(item => item.canonical.endsWith(`/Documents/${folder}`));
-            if (!project) continue;
-            tile(project.id, project.name || folder, projectIcon(project, size),
-                () => tabs.Open({ directory: project.canonical }), project.canonical);
+            if (!order.includes(folder)) order.push(folder);
         }
-        if (!tiles.length) return null;
-        tile('open', 'Open folder', ui.icon('plus', { size: 24, color: 'text-weak' }),
-            () => ctx.GetService('Layout').OpenProject(server.IsLocal() ? 'local' : app.Route().server || 'local'));
-        const gridHeight = Math.ceil(tiles.length / cols) * (rowHeight + gap) - gap;
+        while (order.length < 15) order.push('');
+        let hasProject = false;
+        for (const [index, folder] of order.entries()) {
+            const project = folder && available.find(item => item.canonical.endsWith(`/Documents/${folder}`));
+            function moveHere() {
+                const source = order.indexOf(selected);
+                if (source >= 0 && source !== index) {
+                    const next = [...order];
+                    next[source] = folder;
+                    next[index] = selected;
+                    projectOrder.Set(next);
+                }
+                homeView.Set({ moving: '' });
+            }
+            if (!project) {
+                tiles.push(ui.col({ key: `empty-${index}`, h: rowHeight, align: 'center' }, [
+                    ui.col({
+                        w: square, h: square, radius: 14, borderWidth: 1, border: 'border-weak',
+                        opacity: selected ? 1 : 0.45,
+                        ...(selected ? {
+                            role: 'button', label: 'Move here', focusable: true, cursor: 'pointer',
+                            hover: 'surface-3', onPress: moveHere
+                        } as const : {})
+                    }, [])
+                ]));
+                continue;
+            }
+            hasProject = true;
+            const press = () => {
+                if (!editing) return tabs.Open({ directory: project.canonical });
+                if (!selected) return homeView.Set({ moving: folder });
+                moveHere();
+            };
+            const action = !selected ? 'Select project to move' : selected === folder ? 'Cancel move' : 'Swap projects';
+            tiles.push(tile(project.id, project.name || folder, projectIcon(project, size),
+                press, editing ? action : project.canonical, folder));
+        }
+        if (!hasProject) return null;
+        if (!editing) tiles.push(tile('open', 'Open folder', ui.icon('plus', { size: 24, color: 'text-weak' }),
+            () => ctx.GetService('Layout').OpenProject(server.IsLocal() ? 'local' : app.Route().server || 'local')));
+        const gridHeight = Math.ceil((order.length + 1) / cols) * (rowHeight + gap) - gap;
         const area = height - 44;
         return ui.col({
             key: 'project-home', w: width, h: area, mt: 44, fill: 'bg-base', onPress: () => {}
@@ -179,18 +243,21 @@ export default plugin.defineWindow((ctx) => {
                 mt: 52, h: area - 52, align: 'center', scrollY: true,
                 pt: Math.max(0, (area - gridHeight) / 2 - 52), pb: 12
             }, [ui.row({ w: gridWidth, cols, gap }, tiles)]),
-            ui.button({
-                pin: { top: 12, right: 16 }, text: 'Native Home',
-                onPress: () => nativeHome.Set(true)
-            })
+            ui.row({ pin: { top: 12, right: 16 }, gap: 8 }, [
+                ui.button({
+                    text: editing ? 'Done' : 'Reorder',
+                    onPress: () => homeView.Set(editing ? 'grid' : { moving: '' })
+                }),
+                !editing && ui.button({ text: 'Native Home', onPress: () => homeView.Set('native') })
+            ])
         ]);
     }
 
     ctx.AddSlot({
         id: 'show-grid',
         at: 'home.main',
-        render: () => nativeHome.Get()
-            ? ui.button({ text: 'Project grid', onPress: () => nativeHome.Set(false) })
+        render: () => homeView.Get() === 'native'
+            ? ui.button({ text: 'Project grid', onPress: () => homeView.Set('grid') })
             : null
     });
 
@@ -269,9 +336,11 @@ export default plugin.defineWindow((ctx) => {
         id: 'history',
         at: 'sidebar.section',
         render() {
-            const directory = projectDirectory();
+            const route = app.Route();
+            if (route.kind !== 'session' && route.kind !== 'draft') return null;
+            const session = route.kind === 'session' ? sessions.Routed() : null;
+            const directory = (route.kind === 'draft' ? composer.Directory() : session?.directory) || route.directory;
             if (!directory) return null;
-            const session = app.Route().kind === 'session' ? sessions.Routed() : null;
             const available = projects();
             const project = available.find((item) => item.id === session?.projectId)
                 ?? available.find((item) => item.canonical === directory || item.sandboxes.includes(directory));

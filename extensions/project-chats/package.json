@@ -1,0 +1,16 @@
+{
+    "name": "project-chats",
+    "displayName": "OpenCode Project Chats",
+    "description": "Resume an OpenCode Desktop chat in the matching workspace terminal.",
+    "publisher": "openconfig",
+    "version": "0.1.0",
+    "private": true,
+    "engines": { "vscode": "^1.90.0" },
+    "activationEvents": ["onStartupFinished"],
+    "main": "./extension.js",
+    "extensionKind": ["ui"],
+    "capabilities": {
+        "untrustedWorkspaces": { "supported": false },
+        "virtualWorkspaces": { "supported": false }
+    }
+}
