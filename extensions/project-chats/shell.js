@@ -1,33 +1,21 @@
 const vscode = require('vscode')
 const fs = require('node:fs')
-const { randomUUID } = require('node:crypto')
 const { promisify } = require('node:util')
 const exec = promisify(require('node:child_process').execFile)
-const { environment } = require('./service')
 const screen = '/usr/bin/screen'
 
-/** A separate Screen server keeps the shell out of VS Code's terminal process tree. */
-function registerShell(context, root) {
-    const { window, TerminalProfile, TerminalExitReason } = vscode
+/** Preserve trash-button cleanup for Project Shell tabs created before 0.8.2. */
+function trackLegacyShells(context, root) {
+    const { window, TerminalExitReason } = vscode
     const state = context.workspaceState
+    if (!root || !state.keys().some(key => key.startsWith('oc-'))) return
     const linked = new Map()
-
-    async function provideTerminalProfile() {
-        if (!root || !fs.existsSync(screen)) return new TerminalProfile({ shellPath: process.env.SHELL || '/bin/bash' })
-        const name = `oc-${randomUUID()}`
-        await exec(screen, ['-U', '-e', '^]]', '-dmS', name, process.env.SHELL || '/bin/bash'], { cwd: root, env: environment })
-        await state.update(name, root)
-        return new TerminalProfile({
-            name: 'Project Shell', cwd: root, shellPath: screen, shellArgs: ['-U', '-d', '-r', name],
-            isTransient: false
-        })
-    }
 
     async function remember(tab) {
         const options = tab.creationOptions
         let name
         if (options.shellPath === screen) name = options.shellArgs?.at(-1)
-        else if (root && state.keys().some(key => key.startsWith('oc-'))) {
+        else {
             // Revived terminals report the default shell instead of the original command.
             const pid = await tab.processId
             if (!pid) return
@@ -35,7 +23,7 @@ function registerShell(context, root) {
             if (!args.startsWith(`${screen}\0`)) return
             name = args.split('\0').at(-2)
         }
-        if (root && /^oc-[a-f0-9-]{36}$/.test(name) && state.get(name) === root && !tab.exitStatus) {
+        if (/^oc-[a-f0-9-]{36}$/.test(name) && state.get(name) === root && !tab.exitStatus) {
             linked.set(tab, name)
         }
     }
@@ -58,11 +46,10 @@ function registerShell(context, root) {
     }
 
     context.subscriptions.push(
-        window.registerTerminalProfileProvider('projectChats.shell', { provideTerminalProfile }),
         window.onDidOpenTerminal(remember),
         window.onDidCloseTerminal(closed)
     )
     window.terminals.forEach(remember)
 }
 
-module.exports = { registerShell }
+module.exports = { trackLegacyShells }

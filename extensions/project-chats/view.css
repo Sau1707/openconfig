@@ -9,6 +9,8 @@ button:focus-visible { outline: 1px solid var(--vscode-focusBorder) }
 #grid span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; max-width: 100% }
 .icon { position: relative; display: grid; place-items: center; width: 88px; height: 88px; border: 1px solid var(--vscode-widget-border, #8885); background: var(--vscode-sideBar-background); border-radius: 15px; font-size: 26px }
 #grid button:hover .icon { background: var(--vscode-list-hoverBackground); border-color: var(--vscode-focusBorder) }
+#grid button.open .icon { border-color: #509bea; box-shadow: 0 0 0 1px #509bea }
+#grid button[aria-current] .icon { border-color: #39bb79; box-shadow: 0 0 0 1px #39bb79 }
 img { width: 44px; height: 44px; object-fit: contain }
 .dirty { position: absolute; bottom: 8px; right: 8px; width: 9px; height: 9px; border-radius: 50%; background: #efb34b }
 .count { position: absolute; top: -7px; right: -7px; border-radius: 15px; background: #cf314a; color: white; min-width: 12px; padding: 3px 6px; font-size: 12px }

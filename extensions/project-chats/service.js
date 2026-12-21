@@ -78,4 +78,4 @@ function locationQuery(directory) {
     return new URLSearchParams({ 'location[directory]': directory }).toString()
 }
 
-module.exports = { executable, environment, connect, list, archive, locationQuery }
+module.exports = { executable, connect, list, archive, locationQuery }

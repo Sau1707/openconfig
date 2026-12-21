@@ -151,10 +151,11 @@ function registerPanel(context, actions) {
     function watch() {
         clearInterval(timer)
         refresh()
-        if (tree.visible) timer = setInterval(refresh, 5000)
+        if (tree.visible && window.state.focused) timer = setInterval(refresh, 5000)
     }
 
     context.subscriptions.push(tree, changed, tree.onDidChangeVisibility(watch),
+        window.onDidChangeWindowState(watch),
         { dispose: () => clearInterval(timer) },
         window.onDidOpenTerminal(reconnect), window.onDidCloseTerminal(closed),
         window.onDidChangeActiveTerminal(tab => activate(tabs.get(tab))),
@@ -166,7 +167,7 @@ function registerPanel(context, actions) {
             await open(row.chat)
         }),
         ...['code', 'changes', 'github'].map(action => commands.registerCommand(`projectChats.${action}`, () =>
-            current.folder ? actions.open(action, current.folder, current.id) : commands.executeCommand('projectChats.projects')))
+            current.folder ? actions.open(action, current.folder) : commands.executeCommand('projectChats.projects')))
     )
     window.terminals.forEach(reconnect)
     watch()

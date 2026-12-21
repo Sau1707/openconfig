@@ -1,0 +1,6 @@
+{
+    "uuid": "project-windows@openconfig",
+    "name": "Project Windows",
+    "description": "Minimize the previous VS Code window when switching projects from the Projects sidebar.",
+    "shell-version": ["50"]
+}

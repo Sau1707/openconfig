@@ -3,16 +3,10 @@
     "displayName": "OpenCode Project Chats",
     "description": "Browse projects, chat with OpenCode and review changes in VS Code.",
     "publisher": "openconfig",
-    "version": "0.7.1",
+    "version": "0.8.3",
     "private": true,
     "engines": { "vscode": "^1.100.0" },
     "contributes": {
-        "terminal": {
-            "profiles": [{ "id": "projectChats.shell", "title": "Project Shell", "icon": "terminal-bash" }]
-        },
-        "configurationDefaults": {
-            "terminal.integrated.defaultProfile.linux": "Project Shell"
-        },
         "viewsContainers": {
             "activitybar": [{ "id": "projectChats-sidebar", "title": "Projects", "icon": "projects.svg" }],
             "panel": [{ "id": "projectChats-panel", "title": "OpenCode", "icon": "opencode.svg" }]
