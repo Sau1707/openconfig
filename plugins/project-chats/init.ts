@@ -26,6 +26,7 @@ const homeFolders = [
 
 export default plugin.defineWindow((ctx) => {
     const server = ctx.GetService('Server');
+    const servers = ctx.GetService('Servers');
     const tabs = ctx.GetService('Tabs');
     const sessions = ctx.GetService('Sessions');
     const app = ctx.GetService('App');
@@ -34,6 +35,7 @@ export default plugin.defineWindow((ctx) => {
     const store = ctx.GetService('Store');
     const version = store.Memory('history', 0);
     const catalog = store.Memory('projects', 0);
+    const gitVersion = store.Memory('git-status', 0);
     const homeView = store.Memory<HomeView>('home-view', 'grid');
     const projectOrder = store.Value<string[]>('project-order', []);
     const drag = store.Memory('grid-drag', { from: -1, to: -1 });
@@ -48,8 +50,60 @@ export default plugin.defineWindow((ctx) => {
     }
     app.RouteChanged.Connect(() => {
         if (app.Route().kind !== 'home') homeView.Set('grid');
+        else refreshGit();
     });
+    let visible = true;
+    function refreshGit() {
+        if (visible && app.Route().kind === 'home' && homeView.Get() === 'grid') {
+            gitVersion.Set(gitVersion.Get() + 1);
+        }
+    }
+    app.VisibilityChanged.Connect(shown => {
+        visible = shown;
+        if (shown) refreshGit();
+    });
+    setInterval(refreshGit, 20000);
     const refresh = () => version.Set(version.Get() + 1);
+
+    function openProject(directory: string) {
+        const current = servers.Current();
+        const draft = tabs.List().find(tab =>
+            tab.kind === 'draft' && tab.server === current && tab.directory === directory
+        );
+        if (draft) tabs.Focus(draft.id);
+        else tabs.Open({ directory });
+    }
+
+    let cleaning = false;
+    ctx.AddCommand({
+        id: 'close-empty-drafts',
+        title: 'Close empty drafts',
+        async run() {
+            const current = servers.Current();
+            if (cleaning || !current) return;
+            const open = tabs.List();
+            const previous = open.find(tab => tab.active);
+            let closed = 0;
+            cleaning = true;
+            try {
+                for (const tab of open) {
+                    if (tab.server !== current || tab.kind !== 'draft' || tab.sessionId) continue;
+                    tabs.Focus(tab.id);
+                    await task.wait();
+                    const active = tabs.List().find(item => item.active);
+                    if (active?.id !== tab.id || servers.Current() !== current) return;
+                    if (active.kind !== 'draft' || active.sessionId || app.Route().kind !== 'draft') continue;
+                    if (!composer.Active() || composer.Directory() !== tab.directory || !composer.IsEmpty()) continue;
+                    tabs.Close(tab.id);
+                    closed++;
+                }
+                if (previous && tabs.List().some(tab => tab.id === previous.id)) tabs.Focus(previous.id);
+                ctx.GetService('Toast').Success(`Closed ${closed} empty ${closed === 1 ? 'draft' : 'drafts'}`);
+            } finally {
+                cleaning = false;
+            }
+        }
+    });
 
     // Desktop 2.6.5: header and actions, project heading, and sidebar gutters.
     const sidebarChrome = 189 + 44 + 30;
@@ -159,19 +213,28 @@ export default plugin.defineWindow((ctx) => {
         }
         const tiles: UiNode[] = [];
         const { from, to } = drag.Get();
-        function tile(key: string, name: string, icon: UiNode, onPress: () => void, help = name, folder?: string) {
+        function tile(key: string, name: string, icon: UiNode, onPress: () => void, directory?: string) {
             const count = counts.get(key) ?? 0;
             const busy = running.has(key);
-            const label = name + (count ? `, ${count} unread` : '') + (busy ? ', running' : '');
+            const status = directory && server.IsLocal() ? server.Resource<{ data: unknown[] }>(
+                `/api/vcs/status?location%5Bdirectory%5D=${server.EncodeUri(directory)}`, gitVersion.Get()
+            ) : undefined;
+            const dirty = !!status?.json?.data?.length;
+            const changes = dirty ? ', uncommitted changes' : '';
+            const label = name + changes + (count ? `, ${count} unread` : '') + (busy ? ', running' : '');
+            const help = (directory ?? name) + changes;
             const active = tiles.length === to;
             return ui.col({ key, h: rowHeight, align: 'center', gap: 8, opacity: tiles.length === from ? 0.45 : 1 }, [
                 ui.col({
                     role: 'button', label, help, focusable: true, cursor: 'pointer', onPress,
                     w: square, h: square, center: true, radius: 14,
                     borderWidth: active ? 3 : 1, border: active ? '#649fff' : 'border-weak',
-                    fill: folder ? 'surface-2' : undefined, hover: 'surface-3', press: 'surface-press'
+                    fill: directory ? 'surface-2' : undefined, hover: 'surface-3', press: 'surface-press'
                 }, [
                     icon,
+                    dirty && ui.col({
+                        pin: { bottom: 7, right: 7 }, w: 10, h: 10, radius: 5, fill: '#f5b942'
+                    }),
                     busy && ui.row({
                         pin: { top: -8, left: compact ? 0 : -10 }, w: 24, h: 24, center: true, radius: 12,
                         fill: 'surface-2', border: 'bg-base', borderWidth: 2
@@ -183,7 +246,7 @@ export default plugin.defineWindow((ctx) => {
                         radius: 12, fill: '#dc3545', border: 'bg-base', borderWidth: 2
                     }, [ui.text(count > 99 ? '99+' : String(count), { size: 12, weight: 'semibold', color: '#ffffff' })])
                 ]),
-                folder && ui.row({ cursor: 'pointer', onPress }, [ui.text(name, { size: 14, truncate: true })])
+                directory && ui.row({ cursor: 'pointer', onPress }, [ui.text(name, { size: 14, truncate: true })])
             ]);
         }
         const saved = projectOrder.Get();
@@ -209,7 +272,7 @@ export default plugin.defineWindow((ctx) => {
                 continue;
             }
             tiles.push(tile(project.id, project.name || order[index], projectIcon(project, size),
-                () => tabs.Open({ directory: project.canonical }), project.canonical, order[index]));
+                () => openProject(project.canonical), project.canonical));
         }
         const openFolder = () => ctx.GetService('Layout').OpenProject(server.IsLocal() ? 'local' : app.Route().server || 'local');
         tiles.push(tile('open', 'Open folder', ui.icon('plus', { size: 24, color: 'text-weak' }), openFolder));
@@ -245,7 +308,7 @@ export default plugin.defineWindow((ctx) => {
             if (!moved && source === index) {
                 if (source === order.length) return openFolder();
                 const project = projectsBySlot[source];
-                if (project) tabs.Open({ directory: project.canonical });
+                if (project) openProject(project.canonical);
                 return;
             }
             drag.Set({ from: -1, to: -1 });
@@ -381,7 +444,8 @@ export default plugin.defineWindow((ctx) => {
                         icon: 'plus', label: `New chat in ${name}`,
                         onPress() {
                             archiveScope.Set('');
-                            tabs.Open({ directory });
+                            if (route.kind === 'draft' && composer.IsEmpty()) composer.Focus();
+                            else tabs.Open({ directory });
                         }
                     })
                 ]),
