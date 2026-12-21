@@ -1,13 +1,50 @@
 {
     "name": "project-chats",
     "displayName": "OpenCode Project Chats",
-    "description": "Resume an OpenCode Desktop chat in the matching workspace terminal.",
+    "description": "Browse projects, chat with OpenCode and review changes in VS Code.",
     "publisher": "openconfig",
-    "version": "0.1.1",
+    "version": "0.6.3",
     "private": true,
-    "engines": { "vscode": "^1.90.0" },
+    "engines": { "vscode": "^1.100.0" },
+    "contributes": {
+        "viewsContainers": {
+            "activitybar": [{ "id": "projectChats-sidebar", "title": "Projects", "icon": "projects.svg" }],
+            "panel": [{ "id": "projectChats-panel", "title": "OpenCode", "icon": "opencode.svg" }]
+        },
+        "views": {
+            "projectChats-panel": [{ "id": "projectChats.sessions", "name": "OpenCode" }],
+            "projectChats-sidebar": [{ "id": "projectChats.sidebar", "name": "Projects", "type": "webview" }]
+        },
+        "commands": [
+            { "command": "projectChats.projects", "title": "OpenCode: Projects", "icon": "projects.svg" },
+            { "command": "projectChats.chat", "title": "OpenCode: Return to Chat" },
+            { "command": "projectChats.new", "title": "OpenCode: New Session", "icon": "$(add)" },
+            { "command": "projectChats.code", "title": "OpenCode: Show Project", "icon": "$(files)" },
+            { "command": "projectChats.changes", "title": "OpenCode: Changes", "icon": "$(git-compare)" },
+            { "command": "projectChats.github", "title": "OpenCode: GitHub", "icon": "$(github)" },
+            { "command": "projectChats.archive", "title": "Stop and Archive", "icon": "$(archive)" },
+            { "command": "projectChats.restore", "title": "Restore Session", "icon": "$(discard)" }
+        ],
+        "menus": {
+            "view/title": [
+                { "command": "projectChats.code", "when": "view == projectChats.sessions", "group": "navigation@2" },
+                { "command": "projectChats.changes", "when": "view == projectChats.sessions", "group": "navigation@3" },
+                { "command": "projectChats.github", "when": "view == projectChats.sessions", "group": "navigation@4" },
+                { "command": "projectChats.new", "when": "view == projectChats.sessions", "group": "navigation@5" }
+            ],
+            "view/item/context": [
+                { "command": "projectChats.archive", "when": "view == projectChats.sessions && viewItem == session", "group": "inline" },
+                { "command": "projectChats.restore", "when": "view == projectChats.sessions && viewItem == archived", "group": "inline" }
+            ],
+            "commandPalette": [
+                { "command": "projectChats.archive", "when": "false" },
+                { "command": "projectChats.restore", "when": "false" }
+            ]
+        }
+    },
     "activationEvents": ["onStartupFinished"],
     "main": "./extension.js",
+    "files": ["extension.js", "service.js", "view.html", "view.css", "view.js", "panel.js", "opencode.svg", "projects.svg"],
     "extensionKind": ["ui"],
     "capabilities": {
         "untrustedWorkspaces": { "supported": false },

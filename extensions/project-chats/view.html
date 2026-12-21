@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src $SOURCE; script-src 'nonce-$NONCE'">
+    <link rel="stylesheet" href="$CSS">
+</head>
+<body>
+    <div id="error" hidden role="alert"><span></span><button id="retry">Retry</button></div>
+    <main id="home"><div id="grid">Loading projects…</div></main>
+    <script nonce="$NONCE" src="$SCRIPT"></script>
+</body>
+</html>

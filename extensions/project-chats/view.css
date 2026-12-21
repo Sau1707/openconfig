@@ -1,0 +1,31 @@
+[hidden] { display: none !important }
+body { margin: 0; padding: 0; color: var(--vscode-foreground); background: var(--vscode-editor-background) }
+main { height: 100vh; display: flex; box-sizing: border-box }
+button { font: inherit; color: inherit; background: transparent; border: none; border-radius: 5px; padding: 6px 8px; cursor: pointer }
+button:focus-visible { outline: 1px solid var(--vscode-focusBorder) }
+#home { overflow: auto; padding: 32px 16px }
+#grid { margin: auto; display: grid; width: min(100%, 792px); grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); gap: 24px 20px }
+#grid button { display: grid; justify-items: center; min-width: 0; gap: 10px; padding: 4px }
+#grid span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; max-width: 100% }
+.icon { position: relative; display: grid; place-items: center; width: 88px; height: 88px; border: 1px solid var(--vscode-widget-border, #8885); background: var(--vscode-sideBar-background); border-radius: 15px; font-size: 26px }
+#grid button:hover .icon { background: var(--vscode-list-hoverBackground); border-color: var(--vscode-focusBorder) }
+img { width: 44px; height: 44px; object-fit: contain }
+.dirty { position: absolute; bottom: 8px; right: 8px; width: 9px; height: 9px; border-radius: 50%; background: #efb34b }
+.count { position: absolute; top: -7px; right: -7px; border-radius: 15px; background: #cf314a; color: white; min-width: 12px; padding: 3px 6px; font-size: 12px }
+.spinner { position: absolute; top: 6px; left: 6px; width: 12px; height: 12px; border: 2px solid var(--vscode-progressBar-background); border-right-color: transparent; border-radius: 50%; animation: turn 1s linear infinite }
+@keyframes turn { to { transform: rotate(360deg) } }
+@media (max-width: 560px), (max-height: 460px) {
+    #home { padding: 12px 8px }
+    #grid { width: 100%; grid-template-columns: repeat(auto-fit, minmax(min(78px, 100%), 1fr)); gap: 12px 6px }
+    #grid button { gap: 6px; font-size: 12px }
+    .icon { width: 52px; height: 52px; border-radius: 10px; font-size: 20px }
+    img { width: 30px; height: 30px }
+    .dirty { bottom: 4px; right: 4px; width: 7px; height: 7px }
+    .spinner { width: 9px; height: 9px; top: 2px; left: 2px }
+    .count { font-size: 10px; padding: 2px 4px }
+}
+@media (max-width: 560px) {
+    body { background: var(--vscode-sideBar-background) }
+    #grid { margin-top: 0 }
+}
+#error { position: fixed; z-index: 10; top: 8px; left: 50%; transform: translateX(-50%); padding: 8px 14px; background: var(--vscode-editorWidget-background); border: 1px solid currentColor; border-radius: 6px; color: var(--vscode-errorForeground) }
