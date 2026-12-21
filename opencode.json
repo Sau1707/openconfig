@@ -1,11 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "model": "openai/gpt-6.3-astra",
-  "plugins": [
-    "./plugins/opencode-dicated",
-    "./plugins/project-chats",
-    "./plugins/opencode-gpt-live"
-  ],
   "providers": {
     "openai": {
       "models": {
@@ -19,6 +14,7 @@
         "gpt-6.2-sol-ultrafast": { "disabled": true },
         "gpt-6.1-terra": { "disabled": true },
         "gpt-6.1-terra-fast": { "disabled": true },
+        "gpt-6.1-sol": { "disabled": true },
         "gpt-6.1-sol-fast": { "disabled": true },
         "gpt-6.1-sol-ultrafast": { "disabled": true },
         "gpt-6-sol": { "disabled": true },
@@ -37,14 +33,14 @@
     { "action": "provider.use", "resource": "*", "effect": "deny" },
     { "action": "provider.use", "resource": "openai", "effect": "allow" }
   ],
-  "small_model": "openai/gpt-6.1-sol",
+  "small_model": "openai/gpt-6.3-astra",
   "experimental": {
     "image_generate": { "model": "openai/gpt-image-2.6-sunburst" }
   },
   "agents": {
-    "general": { "model": "openai/gpt-6.1-sol#medium" },
-    "explore": { "model": "openai/gpt-6.1-sol#medium" },
-    "experts/ui": { "model": "openai/gpt-6.1-sol#medium" }
+    "general": { "model": "openai/gpt-6.3-astra#medium" },
+    "explore": { "model": "openai/gpt-6.3-astra#medium" },
+    "experts/ui": { "model": "openai/gpt-6.3-astra#medium" }
   },
   "autoupdate": true,
   "share": "disabled",
