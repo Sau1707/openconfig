@@ -10,6 +10,7 @@ type Project = {
 };
 type Chat = {
     id: string;
+    location: { directory: string };
     projectID: string;
     title?: string | null;
     outcome?: string;
@@ -364,13 +365,55 @@ export default plugin.defineWindow((ctx) => {
         return { chats, footer };
     }
 
-    async function setArchived(id: string, archived: boolean) {
-        const result = await server.RequestAsync('PATCH', `/api/session/${server.EncodeUri(id)}`, { archived });
-        if (!result.ok) {
-            ctx.GetService('Toast').Error(archived ? 'Could not archive chat' : 'Could not restore chat', result.error);
-            return;
+    const updating = new Set<string>();
+    async function setArchived(chat: Chat, archived: boolean) {
+        const target = servers.Current();
+        if (!target || updating.has(chat.id)) return;
+        const id = server.EncodeUri(chat.id);
+        const options = { server: target, timeout: 30 };
+        async function request<T>(method: HttpMethod, path: string, body?: object) {
+            const result = await server.RequestAsync<T>(method, path, body, options);
+            if (!result.ok && !(method === 'DELETE' && result.status === 404)) {
+                throw new Error(result.error || `HTTP ${result.status}`);
+            }
+            return result.json;
         }
-        refresh();
+
+        updating.add(chat.id);
+        try {
+            if (archived) {
+                await request('POST', `/api/session/${id}/interrupt?resume=false`);
+                await request('POST', `/api/experimental/session/${id}/wait`);
+                const runningJobs = async () => {
+                    const path = `/api/experimental/job?sessionID=${id}&descendants=true&status=running`;
+                    const jobs = await request<{ data: { id: string }[] }>('GET', path);
+                    if (!jobs?.data) throw new Error('Could not check background jobs');
+                    return jobs.data;
+                };
+                const jobs = await runningJobs();
+                for (const job of jobs) {
+                    await request('POST', `/api/experimental/job/${server.EncodeUri(job.id)}/cancel?quiet=true`);
+                }
+                if (jobs.length && (await runningJobs()).length) throw new Error('Background jobs are still running');
+
+                // Direct shell commands are separate from background jobs and share the project directory.
+                const location = `location%5Bdirectory%5D=${server.EncodeUri(chat.location.directory)}`;
+                type Shell = { id: string; status: string; metadata?: { sessionID?: string } };
+                const shells = await request<{ data: Shell[] }>('GET', `/api/shell?${location}`);
+                if (!shells?.data) throw new Error('Could not check shell commands');
+                for (const shell of shells.data) {
+                    if (shell.status !== 'running' || shell.metadata?.sessionID !== chat.id) continue;
+                    await request('DELETE', `/api/shell/${server.EncodeUri(shell.id)}?${location}`);
+                }
+            }
+            await request('PATCH', `/api/session/${id}`, { archived });
+            refresh();
+        } catch (error) {
+            ctx.GetService('Toast').Error(archived ? 'Could not stop and archive chat' : 'Could not restore chat',
+                error instanceof Error ? error.message : String(error));
+        } finally {
+            updating.delete(chat.id);
+        }
     }
 
     function history(scope: string, archived: boolean, active?: string) {
@@ -404,9 +447,9 @@ export default plugin.defineWindow((ctx) => {
                     ]),
                     ui.iconButton({
                         icon: archived ? 'arrow-undo-down' : 'archive', size: 'small',
-                        label: `${archived ? 'Restore' : 'Archive'} ${title}`,
-                        help: archived ? 'Restore chat' : 'Archive chat',
-                        onPress: () => setArchived(chat.id, !archived)
+                        label: `${archived ? 'Restore' : 'Stop and archive'} ${title}`,
+                        help: archived ? 'Restore chat' : 'Stop and archive chat',
+                        onPress: () => setArchived(chat, !archived)
                     })
                 ]);
             }
