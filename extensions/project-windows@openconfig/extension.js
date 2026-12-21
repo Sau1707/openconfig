@@ -16,6 +16,8 @@ function project(window) {
 
 export default class ProjectWindows extends Extension {
     enable() {
+        this.tracked = new Map()
+        this.hidden = new Set()
         this.injections = new InjectionManager()
         this.injections.overrideMethod(Workspace.prototype, '_isOverviewWindow', original => function (window) {
             if (!original.call(this, window)) return false
@@ -29,6 +31,22 @@ export default class ProjectWindows extends Extension {
             (_, sender, path, iface, signal, params) => {
                 if (params.get_type_string() === '(s)') this.watch(params.deepUnpack()[0])
             })
+    }
+
+    /** Only restore windows minimized by a project switch in this VS Code instance. */
+    track(window) {
+        if (this.tracked.has(window)) return
+        const id = window.connect('unmanaging', () => {
+            this.tracked.delete(window)
+            this.hidden.delete(window)
+            if (!window.has_focus()) return
+            const previous = [...this.hidden].reverse().find(w =>
+                w.minimized && w.get_pid() === window.get_pid())
+            if (!previous) return
+            this.hidden.delete(previous)
+            Main.activateWindow(previous)
+        })
+        this.tracked.set(window, id)
     }
 
     watch(folder) {
@@ -45,7 +63,14 @@ export default class ProjectWindows extends Extension {
             const target = matches.length === 1 && matches[0]
             if (windows.includes(source) && (!focused || focused === source || isCode(focused))) {
                 if (target && focused === target) {
-                    if (source.can_minimize()) source.minimize()
+                    this.hidden.delete(target)
+                    if (source.can_minimize()) {
+                        this.track(source)
+                        this.track(target)
+                        this.hidden.delete(source)
+                        this.hidden.add(source)
+                        source.minimize()
+                    }
                 } else if (++attempts < 80) {
                     if (target && focused === source && !activated) {
                         activated = true
@@ -66,6 +91,9 @@ export default class ProjectWindows extends Extension {
 
     disable() {
         this.clear()
+        for (const [window, id] of this.tracked) window.disconnect(id)
+        this.tracked.clear()
+        this.hidden.clear()
         this.injections.clear()
         Gio.DBus.session.signal_unsubscribe(this.signal)
     }
