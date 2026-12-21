@@ -9,7 +9,7 @@ function activate(context) {
 
     const data = process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
     const folder = path.join(data, 'rune-opencode.stable', 'plugin-data', 'project-chats');
-    const filename = vscode.env.appName === 'RSCode' ? 'rscode.json' : 'vscode.json';
+    const filename = 'vscode.json';
     const request = path.join(folder, filename);
     const terminals = new Map();
 

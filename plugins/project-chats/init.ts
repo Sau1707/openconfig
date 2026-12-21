@@ -155,23 +155,23 @@ export default plugin.defineWindow((ctx) => {
                 }
                 ctx.GetService('System').OpenExternal(`https://github.com/${repo[1]}`);
             }
-            async function openInRSCode() {
+            async function openInVSCode() {
                 const route = app.Route();
                 if (route.kind === 'session' && route.sessionId) {
-                    const result = await app.WriteDataFileAsync('rscode.json', JSON.stringify({
+                    const result = await app.WriteDataFileAsync('vscode.json', JSON.stringify({
                         directory, sessionId: route.sessionId
                     }));
-                    if (!result.ok) ctx.GetService('Toast').Error('Could not send chat to RSCode', result.error);
+                    if (!result.ok) ctx.GetService('Toast').Error('Could not send chat to VS Code', result.error);
                 }
-                const launch = await ctx.GetService('Process').RunAsync({ program: 'rscode', args: [directory] });
-                if (!launch.ok) ctx.GetService('Toast').Error('Could not open RSCode', launch.error || launch.stderr);
+                const launch = await ctx.GetService('Process').RunAsync({ program: 'code', args: [directory] });
+                if (!launch.ok) ctx.GetService('Toast').Error('Could not open VS Code', launch.error || launch.stderr);
             }
             return ui.row({ w: 'full', justify: 'end', gap: 4 }, [
                 ui.iconButton({
                     icon: 'github', label: 'Open on GitHub', help: 'Open on GitHub', onPress: openGitHub
                 }),
                 ui.iconButton({
-                    icon: 'rscode', label: 'Open in RSCode', help: 'Open in RSCode', onPress: openInRSCode
+                    icon: 'vscode', label: 'Open in VS Code', help: 'Open in VS Code', onPress: openInVSCode
                 })
             ]);
         }
