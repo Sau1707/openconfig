@@ -9,7 +9,8 @@ function activate(context) {
 
     const data = process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
     const folder = path.join(data, 'rune-opencode.stable', 'plugin-data', 'project-chats');
-    const request = path.join(folder, 'vscode.json');
+    const filename = vscode.env.appName === 'RSCode' ? 'rscode.json' : 'vscode.json';
+    const request = path.join(folder, filename);
     const terminals = new Map();
 
     /** Consume only recent requests addressed to this window. */
@@ -42,7 +43,7 @@ function activate(context) {
 
     fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
     const watcher = fs.watch(folder, (_, name) => {
-        if (name === 'vscode.json') resume();
+        if (name === filename) resume();
     });
     context.subscriptions.push({ dispose: () => watcher.close() });
     resume();

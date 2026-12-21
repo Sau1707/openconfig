@@ -3,7 +3,7 @@ name = "Project chats"
 version = "0.1.0"
 contract = "1.22"
 entry = "init.ts"
-capabilities = ["server-write", "workspace-write"]
+capabilities = ["server-write", "process"]
 
 [[stores]]
 name = "notifications-since"
