@@ -6,8 +6,9 @@ import { mkdir, readFile, rename, rm } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import { createInterface } from "node:readline"
-import { decodePCM, type Message } from "./session.ts"
+import { hasSpeech, joinPhrases, segmentAudio, type Message } from "./session.ts"
 import { muteOutput } from "./audio.ts"
+import { voxNexus } from "./voxnexus.ts"
 
 const engineRevision = "93e88ede867e4311c39151285e74df513e4b835b"
 const modelRevision = "ca5287601bef25af26dcf2e1b2bdc0843a7c19e5"
@@ -49,8 +50,6 @@ async function download(url: string, destination: string, hash?: string) {
 async function prepareEngine() {
   if (process.platform !== "linux" || !["x64", "arm64"].includes(process.arch))
     throw new Error("Dictation currently supports Linux x64 and arm64 only")
-  for (const command of ["pw-record", "wpctl"])
-    if (!Bun.which(command)) throw new Error(`Missing ${command}; see the plugin README`)
   const directory = join(
     process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"),
     "opencode-dicated",
@@ -94,13 +93,11 @@ async function prepareEngine() {
   return { library, weights }
 }
 
-function record() {
+function record(audio: ReturnType<typeof segmentAudio>) {
   const child = spawn("pw-record", ["--raw", "--format", "s16", "--rate", "16000", "--channels", "1", "-"], {
     stdio: ["ignore", "pipe", "pipe"],
   })
-  const chunks: Buffer[] = []
-  const maxBytes = 16000 * 30 * 2
-  let length = 0
+  let failure: unknown
   let stopped = false
   let stderr = ""
   let killTimer: ReturnType<typeof setTimeout> | undefined
@@ -111,19 +108,20 @@ function record() {
     killTimer = setTimeout(() => child.kill("SIGKILL"), 1000)
   }
   stopRecording = stop
-  const timer = setTimeout(stop, 30000)
-  return new Promise<Float32Array>((resolve, reject) => {
+  return new Promise<void>((resolve, reject) => {
     const cleanup = () => {
-      clearTimeout(timer)
       clearTimeout(killTimer)
       stopRecording = undefined
     }
     child.once("spawn", () => send({ type: "recording" }))
     child.stdout.on("data", (chunk: Buffer) => {
-      const bytes = chunk.subarray(0, maxBytes - length)
-      chunks.push(bytes)
-      length += bytes.length
-      if (length >= maxBytes) stop()
+      if (failure || controller.signal.aborted) return
+      try {
+        audio.push(chunk)
+      } catch (error) {
+        failure = error
+        stop()
+      }
     })
     child.stderr.on("data", (chunk) => { stderr = (stderr + chunk.toString()).slice(-4000) })
     child.once("error", (error) => { cleanup(); reject(error) })
@@ -132,7 +130,8 @@ function record() {
       if (controller.signal.aborted) return reject(new Error("Recording cancelled"))
       if (!stopped && (code !== 0 || signal))
         return reject(new Error(`Microphone failed: ${stderr.trim() || signal || code}`))
-      resolve(decodePCM(Buffer.concat(chunks, length)))
+      if (failure) return reject(failure)
+      resolve()
     })
   })
 }
@@ -151,34 +150,54 @@ input.on("close", cancel)
 process.on("SIGTERM", cancel)
 process.on("SIGINT", cancel)
 
-try {
-  const engine = await prepareEngine()
+async function dictate() {
+  for (const command of ["pw-record", "wpctl"])
+    if (!Bun.which(command)) throw new Error(`Missing ${command}; see the plugin README`)
+  let spoken = false
+  function emit(text: string) {
+    if (!text) return
+    send({ type: "transcript", text })
+    spoken = true
+  }
+  const stream = process.env.DICTATION_MODEL === "whistle" ? undefined : voxNexus(emit)
+  const engine = stream ? undefined : await prepareEngine()
   try {
     controller.signal.throwIfAborted()
-    const { symbols } = engine.library
-    if (symbols.needle_load(ptr(engine.weights), engine.weights.byteLength) < 0)
+    const symbols = engine?.library.symbols
+    if (engine && symbols && symbols.needle_load(ptr(engine.weights), engine.weights.byteLength) < 0)
       throw new Error(symbols.needle_last_error()?.toString() ?? "Model load failed")
+    const output = Buffer.alloc(262144)
+    const phrases = joinPhrases()
+    function transcribe(audio: Float32Array) {
+      if (!symbols || !hasSpeech(audio)) return
+      if (symbols.needle_transcribe(ptr(audio), audio.length, null, null, 0, ptr(output), output.length) < 0)
+        throw new Error(symbols.needle_last_error()?.toString() ?? "Transcription failed")
+      const end = output.indexOf(0)
+      if (end < 0) throw new Error("Invalid transcription output")
+      const result = JSON.parse(output.toString("utf8", 0, end))
+      if (typeof result.text !== "string") throw new Error("Whistle returned an invalid transcript")
+      emit(phrases.append(result.text))
+    }
+    const audio = stream ?? segmentAudio(transcribe)
     const restoreOutput = await muteOutput()
-    let audio: Float32Array
     try {
       controller.signal.throwIfAborted()
-      audio = await record()
+      await record(audio)
     } finally {
       await restoreOutput()
     }
-    if (!audio.length) throw new Error("No microphone audio captured")
+    controller.signal.throwIfAborted()
     send({ type: "transcribing" })
-    const output = Buffer.alloc(262144)
-    if (symbols.needle_transcribe(ptr(audio), audio.length, null, null, 0, ptr(output), output.length) < 0)
-      throw new Error(symbols.needle_last_error()?.toString() ?? "Transcription failed")
-    const end = output.indexOf(0)
-    if (end < 0) throw new Error("Invalid transcription output")
-    const result = JSON.parse(output.toString("utf8", 0, end))
-    if (typeof result.text !== "string") throw new Error("Whistle returned an invalid transcript")
-    send({ type: "transcript", text: result.text.trim() })
+    audio.flush()
+    const ending = phrases.finish()
+    if (ending || !spoken) send({ type: "transcript", text: ending })
   } finally {
-    engine.library.close()
+    engine?.library.close()
   }
+}
+
+try {
+  await dictate()
 } catch (error) {
   if (!controller.signal.aborted) {
     send({ type: "error", message: error instanceof Error ? error.message : String(error) })

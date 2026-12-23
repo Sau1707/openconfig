@@ -2,6 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process"
 import { createInterface } from "node:readline"
 import { fileURLToPath } from "node:url"
 import { Plugin } from "@opencode/plugin/tui"
+import type { KeyEvent } from "@opentui/core"
 import { createSignal, onCleanup } from "solid-js"
 import { parseMessage, type Status } from "./session.ts"
 
@@ -24,6 +25,7 @@ export default Plugin.define({
     let editor = ctx.renderer.currentFocusedEditor
     const routeKey = () => JSON.stringify(ctx.ui.router.current())
     let originKey = ""
+    let submitCheck: ReturnType<typeof setTimeout> | undefined
 
     function toast(message: string, variant: "info" | "error" = "info") {
       if (!disposed) ctx.ui.toast.show({ title: "Dictation", message, variant })
@@ -42,6 +44,8 @@ export default Plugin.define({
     }
 
     function cancel() {
+      clearTimeout(submitCheck)
+      submitCheck = undefined
       generation++
       const child = process
       setStatus("idle")
@@ -53,6 +57,26 @@ export default Plugin.define({
       timer.unref()
       child.once("close", () => clearTimeout(timer))
     }
+
+    function onKey(key: KeyEvent) {
+      if (key.name !== "return" && key.name !== "enter") return
+      if (key.shift || key.ctrl || key.meta || key.option || key.super) return
+      if (status() === "idle" || !editor || editor !== ctx.renderer.currentFocusedEditor) return
+      if (routeKey() !== originKey || editor.isDestroyed || !editor.plainText.trim()) return
+      const prompt = editor
+      const current = generation
+      const deadline = Date.now() + 1000
+      function check() {
+        submitCheck = undefined
+        if (current !== generation || disposed) return
+        if (prompt.isDestroyed || !prompt.plainText || routeKey() !== originKey) return cancel()
+        if (Date.now() < deadline) submitCheck = setTimeout(check, 25)
+      }
+      clearTimeout(submitCheck)
+      submitCheck = setTimeout(check, 0)
+    }
+
+    ctx.renderer.keyInput.prependListener("keypress", onKey)
 
     function toggle() {
       if (status() === "recording") {
@@ -92,11 +116,12 @@ export default Plugin.define({
             toast(message.message, "error")
           }
           if (message.type === "transcript") {
+            if (submitCheck && (editor?.isDestroyed || !editor?.plainText || routeKey() !== originKey))
+              return cancel()
             completed = true
-            setTranscript(message.text)
+            setTranscript(text => text + message.text)
             if (!message.text) toast("No speech detected.")
             else if (ctx.renderer.currentFocusedEditor === editor && routeKey() === originKey) insert()
-            else toast("Transcript ready. Return to the original prompt and choose Insert.")
           }
         } catch (error) {
           completed = true
@@ -109,12 +134,15 @@ export default Plugin.define({
         completed = true
         toast(error.message, "error")
       })
-      child.once("close", () => {
+      child.once("close", code => {
         lines.close()
         if (process === child) process = undefined
         if (!active()) return
+        clearTimeout(submitCheck)
+        submitCheck = undefined
         setStatus("idle")
-        if (!completed) toast(stderr.trim() || "Dictation helper exited unexpectedly.", "error")
+        if (!completed || code === null) toast(stderr.trim() || "Dictation helper exited unexpectedly.", "error")
+        if (transcript()) toast("Transcript ready. Return to the original prompt and choose Insert.")
       })
     }
 
@@ -147,6 +175,7 @@ export default Plugin.define({
     })
     return () => {
       disposed = true
+      ctx.renderer.keyInput.off("keypress", onKey)
       cancel()
     }
   },

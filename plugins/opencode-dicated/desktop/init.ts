@@ -41,16 +41,30 @@ export default plugin.defineWindow((ctx) => {
     })
     child = recorder
     status.Set("loading")
-    let transcript: string | undefined
+    let received = false
+    let spoken = false
+    let pending = ""
     let failure = ""
     recorder.Output.Connect((stream, chunk) => {
       if (child !== recorder || stream !== "stdout") return
-      for (const line of chunk.split("\n")) {
+      const lines = (pending + chunk).split("\n")
+      pending = lines.pop() ?? ""
+      if (pending.trimEnd().endsWith("}")) {
+        lines.push(pending)
+        pending = ""
+      }
+      for (const line of lines) {
         if (!line.trim()) continue
         try {
           const message = parseMessage(line)
           if (message.type === "error") failure = message.message
-          else if (message.type === "transcript") transcript = message.text
+          else if (message.type === "transcript") {
+            if (!Composer.Active() || target() !== origin) return cancel()
+            received = true
+            if (!message.text) continue
+            spoken = true
+            Composer.InsertText(message.text)
+          }
           else status.Set(message.type)
         } catch {
           failure = "Invalid dictation response"
@@ -62,13 +76,10 @@ export default plugin.defineWindow((ctx) => {
       if (child !== recorder) return
       child = undefined
       status.Set("idle")
-      if (failure || exit.code !== 0 || transcript === undefined) {
+      if (failure || exit.code !== 0 || !received || pending.trim()) {
         Toast.Error("Dictation failed", failure || exit.error || "Check that Bun and the dictation helper are installed.")
-      } else if (!transcript.trim()) {
+      } else if (!spoken) {
         Toast.Info("No speech detected")
-      } else if (Composer.Active() && target() === origin) {
-        Composer.Focus()
-        Composer.InsertText(transcript)
       }
     })
   }
