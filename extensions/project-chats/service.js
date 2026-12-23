@@ -1,13 +1,15 @@
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
+const { createInterface } = require('node:readline')
+const { Readable } = require('node:stream')
 const { promisify } = require('node:util')
 const exec = promisify(require('node:child_process').execFile)
 
 const binary = path.join(os.homedir(), '.opencode/bin/opencode')
 const executable = fs.existsSync(binary) ? binary : 'opencode'
 const environment = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
-    !key.startsWith('VSCODE_') && !['STY', 'ELECTRON_RUN_AS_NODE', 'WINDOW'].includes(key)))
+    !key.startsWith('VSCODE_') && key !== 'ELECTRON_RUN_AS_NODE'))
 const state = process.env.XDG_STATE_HOME || path.join(os.homedir(), '.local/state')
 
 /** Keep local service credentials in the extension host. */
@@ -25,9 +27,9 @@ async function connect() {
     const { url, password } = service
     if (!/^http:\/\/127\.0\.0\.1:\d+\/?$/.test(url) || !password) throw Error('Expected a local OpenCode service')
     const authorization = 'Basic ' + Buffer.from(`opencode:${password}`).toString('base64')
-    return async function request(route, body, method = body === undefined ? 'GET' : 'POST') {
+    return async function request(route, body, method = body === undefined ? 'GET' : 'POST', signal) {
         const response = await fetch(new URL('/api/' + route, url), {
-            method, redirect: 'error', signal: AbortSignal.timeout(30000),
+            method, redirect: 'error', signal: signal ?? AbortSignal.timeout(30000),
             headers: { authorization, 'content-type': 'application/json' },
             body: JSON.stringify(body)
         })
@@ -36,9 +38,59 @@ async function connect() {
             error.status = response.status
             throw error
         }
+        if (response.headers.get('content-type')?.startsWith('text/event-stream')) return response.body
         if (method === 'GET' || route === 'session') return response.json()
         await response.body?.cancel()
     }
+}
+
+const types = ['project.updated', 'filesystem.changed', 'vcs.branch.updated',
+    'session.created', 'session.moved', 'session.renamed', 'session.deleted', 'session.viewed',
+    'session.archived', 'session.unarchived', 'session.forked', 'session.execution.started',
+    'session.execution.failed', 'session.execution.interrupted', 'session.execution.succeeded']
+
+/** Share one connection and one filtered event stream between the visible views. */
+function service(onEvent) {
+    let connection, controller, retry
+    async function request(...args) {
+        try {
+            connection ??= connect()
+            return await (await connection)(...args)
+        } catch (error) {
+            if (error.name !== 'AbortError') connection = undefined
+            throw error
+        }
+    }
+    async function listen(signal, reconnecting = false) {
+        try {
+            const query = new URLSearchParams(types.map(type => ['types', type]))
+            const body = await request(`event?${query}`, undefined, 'GET', signal)
+            const lines = createInterface({ input: Readable.fromWeb(body), crlfDelay: Infinity })
+            for await (const line of lines) {
+                if (!line.startsWith('data:')) continue
+                const event = JSON.parse(line.slice(5))
+                if (event.type !== 'server.connected' || reconnecting) onEvent(event)
+            }
+        } catch (error) {
+            if (!signal.aborted) console.warn('OpenCode events:', error.message)
+        } finally {
+            if (!signal.aborted) {
+                connection = undefined
+                retry = setTimeout(() => listen(signal, true), 3000)
+            }
+        }
+    }
+    function watch(enabled) {
+        if (enabled && !controller) {
+            controller = new AbortController()
+            listen(controller.signal)
+        } else if (!enabled) {
+            clearTimeout(retry)
+            controller?.abort()
+            controller = undefined
+        }
+    }
+    return { request, watch, dispose: () => watch(false) }
 }
 
 /** Follow session cursors until the requested history is covered. */
@@ -78,4 +130,4 @@ function locationQuery(directory) {
     return new URLSearchParams({ 'location[directory]': directory }).toString()
 }
 
-module.exports = { executable, connect, list, archive, locationQuery }
+module.exports = { executable, service, list, archive, locationQuery }

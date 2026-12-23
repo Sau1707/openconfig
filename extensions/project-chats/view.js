@@ -13,6 +13,9 @@ function element(tag, text, className) {
 function tileButton(tile) {
     const node = element('button')
     node.title = tile.folder
+    node.onauxclick = event => {
+        if (event.button === 1 && node.classList.contains('open')) post('close', { folder: tile.folder })
+    }
     node.onclick = event => {
         if (event.detail) node.blur()
         post('project', { folder: tile.folder })
@@ -59,7 +62,13 @@ window.addEventListener('message', ({ data }) => {
     }
     const busy = data.busy ?? data.data?.busy
     for (const button of grid.querySelectorAll('button[title]')) {
-        if (data.open) button.classList.toggle('open', data.open.includes(button.title))
+        if (data.open) {
+            const projectOpen = data.open.includes(button.title)
+            button.classList.toggle('open', projectOpen)
+            button.dataset.vscodeContext = JSON.stringify({
+                webviewSection: 'project', folder: button.title, projectOpen, preventDefaultContextMenuItems: true
+            })
+        }
         if ('active' in data) {
             if (button.title === data.active) button.setAttribute('aria-current', 'true')
             else button.removeAttribute('aria-current')

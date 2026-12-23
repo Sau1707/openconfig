@@ -1,7 +1,7 @@
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const vscode = require('vscode')
-const { connect, executable, list, archive } = require('./service')
+const { executable, list, archive } = require('./service')
 
 /** VS Code can revive a terminal with a new PID and omit its original launch options. */
 async function sessionId(tab) {
@@ -23,17 +23,7 @@ function registerPanel(context, actions) {
     const root = workspace.workspaceFolders?.[0]?.uri.fsPath
     const saved = state.get('lastChat')
     let current = saved && saved.folder === root ? saved : { folder: root }
-    let connection, timer
-
-    async function request(...args) {
-        try {
-            connection ??= connect()
-            return await (await connection)(...args)
-        } catch (error) {
-            connection = undefined
-            throw error
-        }
-    }
+    const { request } = actions
 
     async function history(folder, archived) {
         return list(request, `directory=${encodeURIComponent(folder)}&archived=${archived}`)
@@ -99,13 +89,8 @@ function registerPanel(context, actions) {
         restoring.set(tab, pending)
     }
 
-    function restore() {
-        window.terminals.forEach(reconnect)
-        return Promise.all(restoring.values())
-    }
-
     async function open(chat) {
-        await restore()
+        await Promise.all(restoring.values())
         let tab = find(chat.id)
         if (!tab) {
             const folder = chat.location.directory
@@ -148,15 +133,7 @@ function registerPanel(context, actions) {
         }
     }
 
-    function watch() {
-        clearInterval(timer)
-        refresh()
-        if (tree.visible && window.state.focused) timer = setInterval(refresh, 5000)
-    }
-
-    context.subscriptions.push(tree, changed, tree.onDidChangeVisibility(watch),
-        window.onDidChangeWindowState(watch),
-        { dispose: () => clearInterval(timer) },
+    context.subscriptions.push(tree, changed, tree.onDidChangeVisibility(actions.watch),
         window.onDidOpenTerminal(reconnect), window.onDidCloseTerminal(closed),
         window.onDidChangeActiveTerminal(tab => activate(tabs.get(tab))),
         commands.registerCommand('projectChats.select', open),
@@ -170,13 +147,14 @@ function registerPanel(context, actions) {
             current.folder ? actions.open(action, current.folder) : commands.executeCommand('projectChats.projects')))
     )
     window.terminals.forEach(reconnect)
-    watch()
+    refresh()
 
-    return async function show(folder = current.folder, id) {
+    async function show(folder = current.folder, id) {
         if (!folder) return commands.executeCommand('projectChats.projects')
-        await restore()
+        await Promise.all(restoring.values())
         const target = id || (folder === current.folder && current.id)
-        if (target && find(target)) return open({ id: target, location: { directory: folder } })
+        const existing = target && find(target)
+        if (existing) return open(tabs.get(existing))
         if (target) {
             const result = await request(`session/${encodeURIComponent(target)}`).catch(error => {
                 if (error.status !== 404) throw error
@@ -190,6 +168,7 @@ function registerPanel(context, actions) {
         if (chat) await open(chat)
         else await create(folder)
     }
+    return { show, refresh, tree }
 }
 
 module.exports = { registerPanel }
