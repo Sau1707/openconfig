@@ -11,7 +11,13 @@ export default plugin.defineWindow((ctx) => {
 
   function target() {
     const route = App.Route()
-    return JSON.stringify([route.server, route.kind, route.sessionId, Composer.Directory(), Tabs.List().find(t => t.active)?.id])
+    return JSON.stringify([
+      route.server,
+      route.kind,
+      route.sessionId,
+      Composer.Directory(),
+      Tabs.List().find((t) => t.active)?.id,
+    ])
   }
 
   function cancel() {
@@ -36,7 +42,7 @@ export default plugin.defineWindow((ctx) => {
     origin = target()
     const recorder = Process.Spawn({
       program: "/bin/sh",
-      args: ["-c", 'exec bun "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/plugins/opencode-dicated/helper.ts"'],
+      args: ["-c", 'exec bun "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/plugins/openconfig/src/dictation/helper.ts"'],
       keepStdin: true,
     })
     child = recorder
@@ -64,8 +70,7 @@ export default plugin.defineWindow((ctx) => {
             if (!message.text) continue
             spoken = true
             Composer.InsertText(message.text)
-          }
-          else status.Set(message.type)
+          } else status.Set(message.type)
         } catch {
           failure = "Invalid dictation response"
           recorder.Write("cancel\n", true)
@@ -77,7 +82,10 @@ export default plugin.defineWindow((ctx) => {
       child = undefined
       status.Set("idle")
       if (failure || exit.code !== 0 || !received || pending.trim()) {
-        Toast.Error("Dictation failed", failure || exit.error || "Check that Bun and the dictation helper are installed.")
+        Toast.Error(
+          "Dictation failed",
+          failure || exit.error || "Check that Bun and the dictation helper are installed.",
+        )
       } else if (!spoken) {
         Toast.Info("No speech detected")
       }
@@ -94,10 +102,20 @@ export default plugin.defineWindow((ctx) => {
       // Outgrow Desktop's flexible spacer between plugin controls and Send.
       return ui.row({ grow: 10000, minW: 28, justify: "end" }, [
         state === "loading" || state === "transcribing"
-          ? ui.row({ w: 28, h: 28, center: true, role: "button",
-              label: "Cancel dictation", help: "Cancel dictation", focusable: true, onPress: cancel
-            }, [ui.loader({ size: 16 })])
-          : ui.iconButton({ icon: recording ? "stop" : "microphone", label, help: label, onPress: toggle })
+          ? ui.row(
+              {
+                w: 28,
+                h: 28,
+                center: true,
+                role: "button",
+                label: "Cancel dictation",
+                help: "Cancel dictation",
+                focusable: true,
+                onPress: cancel,
+              },
+              [ui.loader({ size: 16 })],
+            )
+          : ui.iconButton({ icon: recording ? "stop" : "microphone", label, help: label, onPress: toggle }),
       ])
     },
   })

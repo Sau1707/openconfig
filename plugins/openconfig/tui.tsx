@@ -2,24 +2,26 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process"
 import { createInterface } from "node:readline"
 import { fileURLToPath } from "node:url"
 import { Plugin } from "@opencode/plugin/tui"
-import type { KeyEvent } from "@opentui/core"
+import * as core from "@opentui/core"
 import { createSignal, onCleanup } from "solid-js"
-import { parseMessage, type Status } from "./session.ts"
+import { parseMessage, type Status } from "./src/dictation/session.ts"
+import { setupVoice } from "./src/tui/index.ts"
 
 function Spinner() {
   const frames = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
   const [frame, setFrame] = createSignal(0)
-  const timer = setInterval(() => setFrame(i => (i + 1) % frames.length), 90)
+  const timer = setInterval(() => setFrame((i) => (i + 1) % frames.length), 90)
   onCleanup(() => clearInterval(timer))
   return <>{`[ ${frames[frame()]} ]`}</>
 }
 
 export default Plugin.define({
-  id: "opencode-dicated",
+  id: "openconfig.tui",
   setup(ctx) {
     const [status, setStatus] = createSignal<Status>("idle")
     const [transcript, setTranscript] = createSignal("")
     let process: ChildProcessWithoutNullStreams | undefined
+    const voice = setupVoice(ctx, core, () => !!process)
     let disposed = false
     let generation = 0
     let editor = ctx.renderer.currentFocusedEditor
@@ -58,7 +60,7 @@ export default Plugin.define({
       child.once("close", () => clearTimeout(timer))
     }
 
-    function onKey(key: KeyEvent) {
+    function onKey(key: core.KeyEvent) {
       if (key.name !== "return" && key.name !== "enter") return
       if (key.shift || key.ctrl || key.meta || key.option || key.super) return
       if (status() === "idle" || !editor || editor !== ctx.renderer.currentFocusedEditor) return
@@ -86,6 +88,7 @@ export default Plugin.define({
       }
       if (status() !== "idle" || process) return
       if (transcript()) return insert()
+      if (voice.active) return toast("End the voice call before dictating.")
       editor = ctx.renderer.currentFocusedEditor
       if (!editor) return toast("Focus the prompt before starting dictation.")
       const origin = ctx.ui.router.current()
@@ -95,7 +98,7 @@ export default Plugin.define({
       setStatus("loading")
       const child = spawn(
         typeof ctx.options.bun === "string" ? ctx.options.bun : "bun",
-        [fileURLToPath(new URL("./helper.ts", import.meta.url))],
+        [fileURLToPath(new URL("./src/dictation/helper.ts", import.meta.url))],
         { stdio: ["pipe", "pipe", "pipe"] },
       )
       process = child
@@ -104,7 +107,9 @@ export default Plugin.define({
       const active = () => !disposed && current === generation
       const lines = createInterface({ input: child.stdout })
       child.stdin.on("error", () => {})
-      child.stderr.on("data", (chunk) => { stderr = (stderr + chunk.toString()).slice(-4000) })
+      child.stderr.on("data", (chunk) => {
+        stderr = (stderr + chunk.toString()).slice(-4000)
+      })
       lines.on("line", (line) => {
         if (!active()) return
         try {
@@ -116,10 +121,9 @@ export default Plugin.define({
             toast(message.message, "error")
           }
           if (message.type === "transcript") {
-            if (submitCheck && (editor?.isDestroyed || !editor?.plainText || routeKey() !== originKey))
-              return cancel()
+            if (submitCheck && (editor?.isDestroyed || !editor?.plainText || routeKey() !== originKey)) return cancel()
             completed = true
-            setTranscript(text => text + message.text)
+            setTranscript((text) => text + message.text)
             if (!message.text) toast("No speech detected.")
             else if (ctx.renderer.currentFocusedEditor === editor && routeKey() === originKey) insert()
           }
@@ -134,7 +138,7 @@ export default Plugin.define({
         completed = true
         toast(error.message, "error")
       })
-      child.once("close", code => {
+      child.once("close", (code) => {
         lines.close()
         if (process === child) process = undefined
         if (!active()) return
@@ -150,33 +154,47 @@ export default Plugin.define({
       mode: "global",
       commands: [
         {
-          id: "opencode-dicated.toggle", title: "Dictation: record / stop / insert",
-          group: "Dictation", palette: true, slash: { name: "dictate" },
+          id: "opencode-dicated.toggle",
+          title: "Dictation: record / stop / insert",
+          group: "Dictation",
+          palette: true,
+          slash: { name: "dictate" },
           bind: typeof ctx.options.shortcut === "string" ? ctx.options.shortcut : "ctrl+alt+d",
           run: toggle,
         },
         {
-          id: "opencode-dicated.cancel", title: "Dictation: cancel / discard",
-          group: "Dictation", palette: true, slash: { name: "dictate-cancel" },
+          id: "opencode-dicated.cancel",
+          title: "Dictation: cancel / discard",
+          group: "Dictation",
+          palette: true,
+          slash: { name: "dictate-cancel" },
           run: cancel,
         },
       ],
       bindings: ["opencode-dicated.toggle"],
     }))
-    ctx.ui.slot({
+    const removeMicrophone = ctx.ui.slot({
       append: "prompt.footer.status",
       render: () => (
         <text fg={ctx.theme.text.base} onMouseDown={toggle}>
-          {status() === "loading" || status() === "transcribing" ? <Spinner />
-            : status() === "recording" ? "[ ■ ]"
-            : transcript() ? "[Insert transcript]" : "[ 🎙︎ ]"}
+          {status() === "loading" || status() === "transcribing" ? (
+            <Spinner />
+          ) : status() === "recording" ? (
+            "[ ■ ]"
+          ) : transcript() ? (
+            "[Insert transcript]"
+          ) : (
+            "[ 🎙︎ ]"
+          )}
         </text>
       ),
     })
     return () => {
       disposed = true
+      removeMicrophone()
       ctx.renderer.keyInput.off("keypress", onKey)
       cancel()
+      return voice.dispose()
     }
   },
 })

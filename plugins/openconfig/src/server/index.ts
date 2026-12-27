@@ -67,7 +67,7 @@ function toolText(content: string) {
 }
 
 export default Plugin.define({
-  id: "opencode-gpt-live",
+  id: "openconfig",
   async setup(ctx) {
     const options = ctx.options as Options
     const voiceModel = parseModel(options.voiceModel ?? "openai/gpt-6.1-sol", options.voiceVariant ?? "medium")

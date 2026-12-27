@@ -1,4 +1,4 @@
-# opencode-dicated
+# OpenConfig dictation
 
 Local Linux voice dictation for the OpenCode terminal UI.
 
@@ -9,7 +9,7 @@ Local Linux voice dictation for the OpenCode terminal UI.
 - Ubuntu/Debian Linux, x64 or arm64, with a working PipeWire microphone.
 - `pw-record` (Ubuntu package `pipewire-bin`), `wpctl` (`wireplumber`), and `unzip`.
 
-Run `bun install` in the plugin directory. For English streaming, accept the [VoxNexus ASR Community License](https://huggingface.co/voxnexusai/VoxNexus-ASR-en-24M-v1), sign in with `hf auth login`, and run:
+Follow the [plugin installation steps](../../README.md#install). For English streaming, accept the [VoxNexus ASR Community License](https://huggingface.co/voxnexusai/VoxNexus-ASR-en-24M-v1), sign in with `hf auth login`, and run:
 
 ```sh
 dir="${XDG_CACHE_HOME:-$HOME/.cache}/opencode-dicated/voxnexus"
@@ -21,30 +21,10 @@ Powered by VoxNexus. The plugin runs the INT8 model locally with sherpa-onnx. Au
 
 If the model files are absent or `DICTATION_MODEL=whistle` is set, the plugin uses Whistle in segments of up to five seconds. The first Whistle recording downloads the model (~17 MB) and native engine from pinned Hugging Face revisions and verifies the model's SHA-256.
 
-## Install
+## Configuration
 
-Keep this folder under your OpenCode configuration's `plugins/` directory. Add this entry to the global `cli.json`. Merge it with any existing plugins.
-
-```json
-{
-  "plugins": ["./plugins/opencode-dicated"]
-}
-```
-
-The terminal runs the helper locally without a build. If it cannot find Bun, set `bun` to its absolute path.
-
-Optional configuration:
-
-```json
-{
-  "plugins": [
-    {
-      "package": "./plugins/opencode-dicated",
-      "options": { "shortcut": "ctrl+alt+d", "bun": "bun" }
-    }
-  ]
-}
-```
+Set `shortcut` and `bun` in the same `options` object as GPT-Live in `opencode.json`.
+They default to `ctrl+alt+d` and `bun`. Use an absolute path if the terminal cannot find Bun.
 
 ## Use
 

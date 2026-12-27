@@ -4,6 +4,7 @@ import type { Plugin } from "@opencode/plugin/tui"
  * redrawn by a frame clock; nothing here depends on OpenCode's Solid runtime.
  */
 import type { RGBA, Renderable } from "@opentui/core"
+import type { JSX } from "@opentui/solid"
 
 import { AuraCanvas, type AuraPalette, type Rgb } from "./aura"
 import type { VoiceController } from "./controller"
@@ -383,7 +384,8 @@ export class Frames {
   mount(view: View) {
     this.views.add(view)
     this.tick()
-    return view.root
+    // OpenTUI accepts native renderables, but Solid's JSX type assumes DOM nodes.
+    return view.root as unknown as JSX.Element
   }
 
   private tick() {

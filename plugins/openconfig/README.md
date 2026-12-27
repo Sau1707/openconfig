@@ -1,11 +1,14 @@
-# GPT-Live for OpenCode
+# OpenConfig for OpenCode
+
+Use `/dictate` for [local Linux dictation](src/dictation/README.md) or `/voice` for GPT-Live calls.
+Finish one before starting the other. Only calls require a ChatGPT account.
 
 This local version of [opencode-gpt-live](https://github.com/malhashemi/opencode-gpt-live) uses Sol and keeps
 one voice conversation per chat. You can talk while OpenCode works and hear the result when it finishes.
 
-## Requirements
+## GPT-Live requirements
 
-- [OpenCode](https://opencode.ai) 2.0.14 or newer.
+- [OpenCode](https://opencode.ai) V2.
 - A ChatGPT account signed in to OpenCode: run `/connect`, choose OpenAI, then "ChatGPT Pro/Plus". Voice availability
   and usage limits depend on your ChatGPT plan.
 - A microphone and speakers (or headphones).
@@ -14,14 +17,15 @@ one voice conversation per chat. You can talk while OpenCode works and hear the 
 
 ## Install
 
-Run `bun install` in `plugins/opencode-gpt-live`. The repository's `opencode.json` already loads this plugin.
+Run `bun install` in `plugins/openconfig`. The repository's `opencode.json` loads both features.
+Remove any separate dictation entry from `cli.json`. This repository sets `voiceModel` to `openai/gpt-6.3-astra`.
 For global use, point `~/.config/opencode/opencode.json` at the absolute path to the same folder.
 The example below uses a path relative to the repository config:
 
 ```json
 {
   "$schema": "https://opencode.ai/config.json",
-  "plugins": ["./plugins/opencode-gpt-live"]
+  "plugins": ["./plugins/openconfig"]
 }
 ```
 
@@ -72,7 +76,7 @@ Pass options with the object form of the plugin entry. Every option is optional.
 {
   "plugins": [
     {
-      "package": "./plugins/opencode-gpt-live",
+      "package": "./plugins/openconfig",
       "options": {
         "duck": true,
         "keybinds": { "toggle": "<leader>v", "mute": ["ctrl+y", "f9"] },
@@ -104,7 +108,7 @@ To override either prompt, point the plugin at a Markdown file:
 {
   "plugins": [
     {
-      "package": "./plugins/opencode-gpt-live",
+      "package": "./plugins/openconfig",
       "options": {
         "prompts": { "gptLive": "~/.config/opencode/voice/gpt-live.md", "voiceAgent": ".opencode/voice-agent.md" },
       },
@@ -174,4 +178,4 @@ change at any time.
 
 ## License
 
-[MIT](LICENSE) © M. Adel Alhashemi
+GPT-Live: [MIT](LICENSE) © M. Adel Alhashemi. Dictation: [Apache-2.0](src/dictation/LICENSE).

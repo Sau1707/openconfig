@@ -1,6 +1,12 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "model": "openai/gpt-6.3-astra",
+  "plugins": [
+    {
+      "package": "./plugins/openconfig",
+      "options": { "voiceModel": "openai/gpt-6.3-astra" }
+    }
+  ],
   "providers": {
     "openai": {
       "models": {

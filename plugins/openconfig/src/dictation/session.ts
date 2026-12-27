@@ -1,4 +1,4 @@
-export { parseMessage, type Message, type Status } from "./desktop/protocol"
+export { parseMessage, type Message, type Status } from "../../desktop/protocol"
 
 /** Require 80 ms of activity above the segment's background noise. */
 export function hasSpeech(audio: Float32Array) {
@@ -31,7 +31,10 @@ export function joinPhrases() {
         boundary = ","
         text = text[0].toLowerCase() + text.slice(1)
       } else {
-        text = text.replace(/^(The|This|That|It|In|On|To|For|With|And|Or|But|Be|Is|Are|Was|Were|We|You|They)\b/, word => word.toLowerCase())
+        text = text.replace(
+          /^(The|This|That|It|In|On|To|For|With|And|Or|But|Be|Is|Are|Was|Were|We|You|They)\b/,
+          (word) => word.toLowerCase(),
+        )
       }
     }
     const separator = !previous || /^[,;:.!?]/.test(text) ? "" : boundary + " "
@@ -62,7 +65,7 @@ export function segmentAudio(emit: (audio: Float32Array) => void) {
 
   function push(chunk: Buffer) {
     for (let offset = 0; offset < chunk.length;) {
-      const n = Math.min(frame - size % frame, chunk.length - offset)
+      const n = Math.min(frame - (size % frame), chunk.length - offset)
       chunk.copy(buffer, size, offset, offset + n)
       offset += n
       size += n
@@ -83,8 +86,5 @@ export function segmentAudio(emit: (audio: Float32Array) => void) {
 
 export function decodePCM(bytes: Buffer) {
   // Adapted from Uncode (Apache-2.0).
-  return Float32Array.from(
-    { length: Math.floor(bytes.length / 2) },
-    (_, index) => bytes.readInt16LE(index * 2) / 32768,
-  )
+  return Float32Array.from({ length: Math.floor(bytes.length / 2) }, (_, index) => bytes.readInt16LE(index * 2) / 32768)
 }

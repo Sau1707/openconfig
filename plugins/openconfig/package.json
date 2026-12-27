@@ -1,0 +1,44 @@
+{
+  "name": "openconfig",
+  "private": true,
+  "version": "0.2.0",
+  "license": "MIT AND Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./tui": "./tui.tsx",
+    "./rpc": "./src/shared/rpc.ts",
+    "./gui-experimental": "./desktop/plugin.toml"
+  },
+  "scripts": {
+    "check": "bun run lint && bun run typecheck",
+    "lint": "oxlint --deny-warnings",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@opencode/plugin": "2.2.1",
+    "sherpa-onnx-node": "2.0.4",
+    "zod": "4.1.8"
+  },
+  "devDependencies": {
+    "@opentui/core": "0.7.0",
+    "@opentui/solid": "0.7.0",
+    "@types/bun": "1.4.3",
+    "solid-js": "^1.9.0",
+    "typescript": "^5.9.0",
+    "oxlint": "1.85.0"
+  },
+  "peerDependencies": {
+    "@opentui/core": ">=0.7.0",
+    "@opentui/solid": ">=0.7.0",
+    "solid-js": "^1.9.0"
+  },
+  "optionalDependencies": {
+    "opencode-gpt-live-darwin-arm64": "0.2.0",
+    "opencode-gpt-live-darwin-x64": "0.2.0",
+    "opencode-gpt-live-linux-x64": "0.2.0",
+    "opencode-gpt-live-linux-arm64": "0.2.0",
+    "opencode-gpt-live-win32-x64": "0.2.0"
+  }
+}
