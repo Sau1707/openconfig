@@ -7,7 +7,7 @@ description: Use for JavaScript and TypeScript implementation, debugging, review
 
 - DO use Bun by default for new JavaScript and TypeScript projects.
 - DO respect existing runtime requirements, lockfiles, and project scripts.
-- DO use `bun install`, `bun add`, and `bun add -d` to manage dependencies.
+- DO use `bun install`, `bun add`, and `bun add -d` to install dependencies.
 - PREFER `bun test`, `bun build`, `bun lint`, and `bun fmt` over separate tools.
 - DO run project scripts with `bun run <script>` and package binaries with `bunx`.
 - DO keep Bun-specific APIs out of browser code and libraries that support other runtimes.
@@ -32,9 +32,9 @@ typeAware = true
 "bun/format" = "error"
 ```
 
-- DO use Bun's default lint rules as the baseline.
 - DO fix violations before adding exceptions.
 - DO enable required opt-in rules explicitly.
+- DO use Bun's default lint rules as the baseline.
 - DON'T copy another project's list of disabled rules.
 - DO scope exceptions to the affected files when possible.
 

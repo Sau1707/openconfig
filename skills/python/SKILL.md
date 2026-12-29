@@ -10,6 +10,8 @@ description: Use when implementing, debugging, or reviewing Python code, tests, 
 - PREFER single-word Python filenames.
 - DO use exceptions for genuine errors.
 - AVOID unnecessary `try`/`except` blocks.
+- PREFER the simplest correct implementation.
+- AVOID features needed only for hypothetical future use.
 - PREFER idiomatic Python and readability over efficiency.
 - DO use `Protocol` for behavioral interfaces and dependency contracts.
 - PREFER namespaced module APIs to importing many related functions directly.
@@ -17,7 +19,6 @@ description: Use when implementing, debugging, or reviewing Python code, tests, 
 - DO declare `response_model` on FastAPI routes and let FastAPI validate responses.
 - DO use `collections.abc.Sequence` instead of `list` for read-only query result return types.
 - DO construct class instances in separate, multi-line assignments before invoking their methods.
-- PREFER the simplest correct implementation. AVOID features needed only for hypothetical future use.
 - DO store asynchronous query results in a named variable before calling `.all()`, `.one_or_none()`, or similar result methods.
 
 ## Module structure
@@ -77,9 +78,9 @@ PREFER the usage of:
 
 ## Ruff rules
 
-- Keep sequential steps together. Extract helpers for reuse or a distinct responsibility, not just to satisfy complexity limits.
-- In `pyproject.toml`, keep shared defaults between the markers below. Preserve project-specific settings outside the block when updating it.
-- Never redeclare a TOML table or key. If a project already customizes a shared table, preserve its settings and flag the conflict.
+- DO keep sequential steps together. Extract helpers for reuse or a distinct responsibility, not just to satisfy complexity limits.
+- DON'T redeclare a TOML table or key. If a project already customizes a shared table, preserve its settings and flag the conflict.
+- DO keep shared defaults between the markers below in `pyproject.toml`. Preserve project-specific settings outside the block when updating it.
 
 ```toml
 # BEGIN openconfig:ruff

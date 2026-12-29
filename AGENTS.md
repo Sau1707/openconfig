@@ -20,7 +20,6 @@ PRINCIPLES:
 
 SKILLS:
 - @cleanup: Use to reduce complexity of the implementation
-- @security: Use to verify the codebase security best pratices
 - DO load `rust` for Rust implementation, debugging, and review.
 - DO load `python` for Python implementation, debugging, and review.
 - DO load only language skills relevant to the current task, on demand.

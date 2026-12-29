@@ -13,14 +13,14 @@ description: Use when writing, editing, or reviewing Markdown documentation, REA
 
 ## READMEs
 
-- DO preserve existing README layout and decoration when editing a project.
 - DO start new READMEs with a short project description.
-- PREFER these sections, in order: What it does, Getting started, Data sources, Operations. Omit sections that do not apply.
-- DO use concise feature bullets and copy-paste setup commands, including requirements and the local URL when applicable.
-- DO limit Operations to essential commands; link to separate documentation for API contracts, implementation details, and lengthy maintenance procedures.
+- AVOID slogans, repeated explanations, and text that duplicates headings.
+- DO preserve existing README layout and decoration when editing a project.
 - DO link only to existing resources; include a license link only when available.
 - PREFER around 80 lines; keep only essential limitations and configuration guidance.
-- AVOID slogans, repeated explanations, and text that duplicates headings.
+- DO use concise feature bullets and copy-paste setup commands, including requirements and the local URL when applicable.
+- PREFER these sections, in order: What it does, Getting started, Data sources, Operations. Omit sections that do not apply.
+- DO limit Operations to essential commands; link to separate documentation for API contracts, implementation details, and lengthy maintenance procedures.
 
 ## Agents files
 
