@@ -1,0 +1,7 @@
+extends: existence
+message: "Split these directives into separate bullets."
+level: error
+scope: list
+nonword: true
+tokens:
+  - "(?:DO|DON'T|PREFER|AVOID) [^\\n]*[.;] (?:DO|DON'T|PREFER|AVOID) "
