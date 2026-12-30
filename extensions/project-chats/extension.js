@@ -1,141 +1,124 @@
-const vscode = require('vscode')
-const path = require('node:path')
+const { window, commands, workspace, env, Uri } = require('vscode')
 const fs = require('node:fs')
-const os = require('node:os')
-const { promisify } = require('node:util')
-const exec = promisify(require('node:child_process').execFile)
-const { service } = require('./service')
-const { registerPanel } = require('./panel')
+const path = require('node:path')
+const { randomBytes } = require('node:crypto')
 const { registerWindows } = require('./windows')
-const { registerProjects } = require('./projects')
-const { window, commands, workspace, Uri } = vscode
 
-/** Keep one event stream for the focused window, only while a view needs it. */
-async function activate(context) {
-    if (vscode.env.remoteName || !workspace.isTrusted) return
-    const store = context.globalState
+function read(file, fallback) {
+    try {
+        return JSON.parse(fs.readFileSync(file, 'utf8'))
+    } catch (error) {
+        if (error.code !== 'ENOENT') throw error
+        return fallback
+    }
+}
+
+function activate(context) {
+    if (env.remoteName || !workspace.isTrusted) return
     const root = workspace.workspaceFile ? undefined : workspace.workspaceFolders?.[0]?.uri.fsPath
-    const since = store.get('since', Date.now())
-    if (!store.get('since')) await store.update('since', since)
-    const client = service(onEvent)
-    const windows = registerWindows(context, root, () => projects.selection(), folder => projects.gitChanged(folder))
-    const panel = registerPanel(context, {
-        unread, request: client.request, watch,
-        open: (action, folder) => {
-            if (action === 'github') return github(folder)
-            return action === 'changes' ? changes(Uri.file(folder)) : showEditor(Uri.file(folder))
-        }
-    })
-    const projects = registerProjects(context, {
-        root, windows, since, unread, watch, github, showEditor, api: client.request
-    })
-    let timer
-    function unread(chat) {
-        const t = chat.time
-        return chat.outcome === 'succeeded' && !t.archived && t.idle > Math.max(since, t.viewed || 0, t.busy || 0)
+    const storage = context.globalStorageUri.fsPath
+    const prefs = path.join(storage, 'projects.json')
+    const cached = new Map(read(path.join(storage, 'tiles.json'), []).map(tile => [tile.folder, tile]))
+    let sidebar
+    const windows = registerWindows(context, root, render)
+
+    function preferences() {
+        return read(prefs, { order: context.globalState.get('order', []), hidden: [] })
     }
 
-    function onEvent(event) {
-        if (event.type === 'filesystem.changed' || event.type === 'vcs.branch.updated') {
-            projects.gitChanged(event.location?.directory)
+    function folders({ order, hidden }) {
+        const all = new Set(order)
+        for (const tile of cached.values()) {
+            if (tile.git && fs.existsSync(path.join(tile.folder, '.git'))) all.add(tile.folder)
+        }
+        for (const folder of windows.folders()) all.add(folder)
+        if (root) all.add(root)
+        return [...all].filter(folder => !hidden.includes(folder) && fs.existsSync(folder))
+    }
+
+    function save(settings) {
+        const tmp = `${prefs}.${process.pid}`
+        fs.writeFileSync(tmp, JSON.stringify(settings), { mode: 0o600 })
+        fs.renameSync(tmp, prefs)
+        render()
+    }
+
+    function render() {
+        if (!sidebar?.visible) return
+        const tiles = folders(preferences()).map(folder => {
+            const tile = cached.get(folder)
+            return { folder, name: tile?.name || path.basename(folder) || folder, icon: tile?.icon }
+        })
+        sidebar.webview.postMessage({ tiles, active: window.state.focused ? root : null, open: windows.folders() })
+    }
+
+    async function handle(msg) {
+        if (!sidebar?.visible) return
+        if (msg.action === 'ready') return render()
+        if (msg.action === 'open') {
+            const selected = await window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false })
+            if (!selected?.length) return
+            const folder = selected[0].fsPath
+            const settings = preferences()
+            settings.hidden = settings.hidden.filter(item => item !== folder)
+            if (!settings.order.includes(folder)) settings.order.push(folder)
+            save(settings)
+            if (folder !== root) return windows.launch(folder)
             return
         }
-        if (event.type === 'project.updated') return projects.refresh(true)
-        if (event.type !== 'server.connected' && !event.type.startsWith('session.')) return
-        clearTimeout(timer)
-        timer = setTimeout(() => {
-            panel.refresh()
-            projects.refresh(false)
-        }, 120)
-    }
-
-    function watch() {
-        clearTimeout(timer)
-        projects.selection()
-        const focused = window.state.focused
-        client.watch(focused && (projects.visible() || panel.tree.visible))
-        if (focused) {
-            if (panel.tree.visible) panel.refresh()
-            projects.refresh(true)
+        const settings = preferences()
+        const order = folders(settings)
+        if (msg.action === 'move') {
+            const from = order.indexOf(msg.from), to = order.indexOf(msg.to)
+            if (from < 0 || to < 0) return
+            order.splice(to, 0, ...order.splice(from, 1))
+            return save({ ...settings, order })
+        }
+        const { folder } = msg
+        if (!order.includes(folder)) throw Error('Project unavailable')
+        switch (msg.action) {
+            case 'project':
+                if (folder === root) return commands.executeCommand('workbench.view.explorer')
+                return windows.launch(folder)
+            case 'close': return windows.close(folder)
+            case 'remove':
+                settings.hidden.push(folder)
+                save(settings)
         }
     }
 
-    context.subscriptions.push(client, { dispose: () => clearTimeout(timer) },
-        commands.registerCommand('projectChats.chat', () => panel.show()),
-        window.onDidChangeWindowState(watch))
-    handoff(context, root, panel.show)
-    watch()
+    function dispatch(msg) {
+        return handle(msg).catch(error => window.showErrorMessage(error.message))
+    }
+
+    function attach(owner) {
+        sidebar = owner
+        const view = owner.webview
+        view.options = { enableScripts: true, localResourceRoots: [context.extensionUri] }
+        const nonce = randomBytes(18).toString('base64')
+        const asset = name => view.asWebviewUri(Uri.joinPath(context.extensionUri, name))
+        owner.onDidDispose(() => { sidebar = undefined })
+        owner.onDidChangeVisibility(render)
+        view.onDidReceiveMessage(dispatch)
+        view.html = fs.readFileSync(context.asAbsolutePath('view.html'), 'utf8')
+            .replaceAll('$NONCE', nonce).replace('$SOURCE', view.cspSource)
+            .replace('$CSS', asset('view.css')).replace('$SCRIPT', asset('view.js'))
+    }
+
+    const menu = { openProject: 'project', closeProject: 'close', removeProject: 'remove' }
+    context.subscriptions.push(
+        window.onDidChangeWindowState(render),
+        window.registerWebviewViewProvider('projectChats.sidebar', { resolveWebviewView: attach },
+            { webviewOptions: { retainContextWhenHidden: true } }),
+        commands.registerCommand('projectChats.projects', () => commands.executeCommand('projectChats.sidebar.focus')),
+        ...Object.entries(menu).map(([name, action]) => commands.registerCommand(`projectChats.${name}`,
+            item => dispatch({ action, folder: item?.folder }))))
+
     if (!workspace.workspaceFile && !workspace.workspaceFolders?.length && !window.activeTextEditor && !window.terminals.length) {
         const last = windows.previous()
-        if (last && !projects.hidden(last)) return windows.launch(last)
-        await commands.executeCommand('projectChats.projects')
+        if (last && !preferences().hidden.includes(last)) return windows.launch(last)
+        return commands.executeCommand('projectChats.projects')
     }
-}
-
-/** Only consume a Desktop handoff addressed to this folder. */
-function handoff(context, root, show) {
-    if (!root) return
-    const data = process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share')
-    const inbox = path.join(data, 'rune-opencode.stable', 'plugin-data', 'project-chats')
-    const request = path.join(inbox, 'vscode.json')
-    function resume() {
-        try {
-            if (Date.now() - fs.statSync(request).mtimeMs > 120000) return
-            const { directory, sessionId } = JSON.parse(fs.readFileSync(request, 'utf8'))
-            if (directory !== root || typeof sessionId !== 'string' || !/^ses_[a-zA-Z0-9]+$/.test(sessionId)) return
-            fs.unlinkSync(request)
-            show(directory, sessionId).catch(error => window.showErrorMessage(error.message))
-        } catch (error) {
-            if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) {
-                window.showErrorMessage(`Could not resume OpenCode: ${error.message}`)
-            }
-        }
-    }
-    try {
-        fs.mkdirSync(inbox, { recursive: true, mode: 0o700 })
-        const watcher = fs.watch(inbox, (_, name) => {
-            if (name === 'vscode.json') resume()
-        })
-        context.subscriptions.push({ dispose: () => watcher.close() })
-        resume()
-    } catch (error) {
-        window.showErrorMessage(`Could not watch for OpenCode chats: ${error.message}`)
-    }
-}
-
-async function showEditor(root) {
-    const tabs = window.tabGroups.all.flatMap(group => group.tabs)
-    const matches = tabs.filter(tab => tab.input instanceof vscode.TabInputText &&
-        workspace.getWorkspaceFolder(tab.input.uri)?.uri.fsPath === root.fsPath)
-    const tab = matches.find(item => item.isActive) || matches[0]
-    let file = tab?.input.uri
-    if (!file) {
-        const entries = await workspace.fs.readDirectory(root)
-        const readme = entries.find(([name, type]) => type === vscode.FileType.File && /^readme(?:\.md|\.txt|\.rst)?$/i.test(name))
-        if (readme) file = Uri.joinPath(root, readme[0])
-    }
-    if (file) await window.showTextDocument(file, { viewColumn: tab?.group.viewColumn, preview: false })
-    await commands.executeCommand('workbench.view.explorer')
-    await commands.executeCommand('revealInExplorer', file || root)
-}
-
-async function changes(uri) {
-    await commands.executeCommand('workbench.view.scm')
-    const git = await vscode.extensions.getExtension('vscode.git')?.activate()
-    if (!git?.enabled) return
-    const repo = await git.getAPI(1).openRepository(uri)
-    if (!repo) return
-    await repo.status()
-    if (repo.state.workingTreeChanges.length) await commands.executeCommand('git.viewChanges', uri)
-    else if (repo.state.indexChanges.length) await commands.executeCommand('git.viewStagedChanges', uri)
-    else if (repo.state.untrackedChanges.length) await commands.executeCommand('git.viewUntrackedChanges', uri)
-}
-
-async function github(folder) {
-    const { stdout } = await exec('git', ['config', '--local', '--get', 'remote.origin.url'], { cwd: folder })
-    const repo = stdout.trim().match(/^(?:(?:https?|ssh|git):\/\/(?:[^/@]+@)?github\.com\/|git@github\.com:)([\w-]+\/[\w.-]+?)(?:\.git)?\/?$/i)
-    if (!repo) throw Error('No GitHub origin found')
-    await vscode.env.openExternal(Uri.parse(`https://github.com/${repo[1]}`))
 }
 
 module.exports = { activate }

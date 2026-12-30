@@ -9,7 +9,7 @@ function started(pid) {
     return stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19]
 }
 
-function registerWindows(context, root, changed, gitChanged) {
+function registerWindows(context, root, changed) {
     const storage = context.globalStorageUri.fsPath
     const directory = path.join(storage, 'windows')
     const last = path.join(storage, 'last')
@@ -48,10 +48,7 @@ function registerWindows(context, root, changed, gitChanged) {
         if (closeFile && (!name || name === `${id}.close`) && fs.existsSync(closeFile)) {
             fs.unlinkSync(closeFile)
             commands.executeCommand('workbench.action.closeWindow')
-        } else if (event === 'change' && name) {
-            const folder = [...open].find(([, key]) => key === name)?.[0]
-            if (folder) gitChanged(folder)
-        } else if (!name || /^\d+-\d+$/.test(name)) {
+        } else if (!name || (event === 'rename' && /^\d+-\d+$/.test(name))) {
             scan()
             changed()
         }
@@ -68,29 +65,12 @@ function registerWindows(context, root, changed, gitChanged) {
     }
     scan()
 
-    // A string glob reuses VS Code's workspace watcher. External recursive globs exhaust inotify.
-    let changeTimer
-    if (id) {
-        const files = workspace.createFileSystemWatcher('**/*')
-        const notify = uri => {
-            const relative = path.relative(root, uri.fsPath)
-            if (changeTimer || /^(?:\.git\/(?!HEAD$|index$)|node_modules\/)/.test(relative)) return
-            changeTimer = setTimeout(() => {
-                changeTimer = undefined
-                const now = new Date()
-                fs.utimesSync(path.join(directory, id), now, now)
-            }, 250)
-        }
-        context.subscriptions.push(files, files.onDidChange(notify), files.onDidCreate(notify), files.onDidDelete(notify))
-    }
-
     function remember() {
         if (root && window.state.focused) fs.writeFileSync(last, root, { mode: 0o600 })
     }
     remember()
     context.subscriptions.push(window.onDidChangeWindowState(remember), { dispose() {
         watcher.close()
-        clearTimeout(changeTimer)
         if (id) {
             fs.rmSync(path.join(directory, id), { force: true })
             fs.rmSync(closeFile, { force: true })

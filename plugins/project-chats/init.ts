@@ -156,13 +156,6 @@ export default plugin.defineWindow((ctx) => {
                 ctx.GetService('System').OpenExternal(`https://github.com/${repo[1]}`);
             }
             async function openInVSCode() {
-                const route = app.Route();
-                if (route.kind === 'session' && route.sessionId) {
-                    const result = await app.WriteDataFileAsync('vscode.json', JSON.stringify({
-                        directory, sessionId: route.sessionId
-                    }));
-                    if (!result.ok) ctx.GetService('Toast').Error('Could not send chat to VS Code', result.error);
-                }
                 const launch = await ctx.GetService('Process').RunAsync({ program: 'code', args: [directory] });
                 if (!launch.ok) ctx.GetService('Toast').Error('Could not open VS Code', launch.error || launch.stderr);
             }

@@ -1,7 +1,6 @@
 const host = acquireVsCodeApi()
 const post = (action, payload) => host.postMessage({ action, ...payload })
 const grid = document.querySelector('#grid')
-const error = document.querySelector('#error')
 
 function element(tag, text, className) {
     const node = document.createElement(tag)
@@ -28,15 +27,6 @@ function tileButton(tile) {
         image.draggable = false
         icon.append(image)
     } else icon.textContent = tile.name[0].toUpperCase()
-    if (tile.dirty) {
-        const dot = element('i', '', 'dirty')
-        dot.title = 'Uncommitted changes'
-        icon.append(dot)
-    }
-    if (tile.count) icon.append(element('b', String(tile.count), 'count'))
-    const spinner = element('i', '', 'spinner')
-    spinner.hidden = true
-    icon.append(spinner)
     node.append(icon, element('span', tile.name))
     node.draggable = true
     node.ondragstart = event => event.dataTransfer.setData('text/plain', tile.folder)
@@ -49,18 +39,12 @@ function tileButton(tile) {
 }
 
 window.addEventListener('message', ({ data }) => {
-    error.hidden = !data.error
-    if (data.error) {
-        error.querySelector('span').textContent = data.error
-        return
-    }
-    if (data.data) {
+    if (data.tiles) {
         const add = element('button')
         add.onclick = () => post('open')
         add.append(element('div', '＋', 'icon'), element('span', 'Open folder'))
-        grid.replaceChildren(...data.data.tiles.map(tileButton), add)
+        grid.replaceChildren(...data.tiles.map(tileButton), add)
     }
-    const busy = data.busy ?? data.data?.busy
     for (const button of grid.querySelectorAll('button[title]')) {
         if (data.open) {
             const projectOpen = data.open.includes(button.title)
@@ -73,8 +57,6 @@ window.addEventListener('message', ({ data }) => {
             if (button.title === data.active) button.setAttribute('aria-current', 'true')
             else button.removeAttribute('aria-current')
         }
-        if (busy) button.querySelector('.spinner').hidden = !busy.includes(button.title)
     }
 })
-document.querySelector('#retry').onclick = () => post('refresh')
 post('ready')
